@@ -1,0 +1,83 @@
+// חיפוש התמונה המקורית בגלריה.
+// שלב 1 (AI): מודל MobileNetV2 הופך כל תמונה לווקטור של 1,280 מספרים,
+//             והתמונות עם הווקטור הכי קרוב לזיוף הן המועמדות.
+// שלב 2 (השוואה): את 5 המועמדות הראשונות מריצים ב-compare, והמקור הסביר
+//             הוא זו שהכי הרבה ממנה זהה לזיוף.
+//
+// TODO (תפקיד 1): להעביר את הסריקה ל-Web Worker כדי שהדף לא ייתקע.
+// TODO (תפקיד 1): לשמור וקטורים ב-IndexedDB כדי שהחיפוש הבא יהיה מיידי.
+// TODO (תפקיד 1): לבדוק מודלים חזקים יותר (CLIP / DINOv2) ולהשוות על מאגר הבדיקה.
+// TODO (תפקיד 1): חיפוש בתוך ה-ZIP של אינסטגרם (ספריית JSZip).
+
+import * as ort from 'onnxruntime-web/wasm'; // גרסת wasm בלבד, בלי WebGPU
+import { decode, toCanvas } from './image.js';
+import { compare, findEdits } from './compare.js';
+
+// Vite מגיש את קבצי ה-wasm של ONNX Runtime ישירות מ-node_modules
+import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
+import mjsUrl from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
+
+ort.env.wasm.wasmPaths = { wasm: wasmUrl, mjs: mjsUrl };
+ort.env.wasm.numThreads = 1;
+
+let sessionPromise = null;
+
+export function loadModel() {
+  if (!sessionPromise) {
+    sessionPromise = ort.InferenceSession.create('/model/feat_q.onnx', { executionProviders: ['wasm'] });
+  }
+  return sessionPromise;
+}
+
+const MEAN = [0.485, 0.456, 0.406];
+const STD = [0.229, 0.224, 0.225];
+
+/** הופך תמונה לווקטור מנורמל באורך 1,280 */
+export async function embed(src) {
+  const session = await loadModel();
+  const size = 224;
+  const d = toCanvas(src, size, size).getContext('2d').getImageData(0, 0, size, size).data;
+  const input = new Float32Array(3 * size * size);
+  for (let i = 0; i < size * size; i++) {
+    for (let k = 0; k < 3; k++) input[k * size * size + i] = (d[i * 4 + k] / 255 - MEAN[k]) / STD[k];
+  }
+  const out = await session.run({ input: new ort.Tensor('float32', input, [1, 3, size, size]) });
+  const v = out[Object.keys(out)[0]].data;
+  let n = 0;
+  for (const x of v) n += x * x;
+  n = Math.sqrt(n) || 1;
+  return Float32Array.from(v, (x) => x / n);
+}
+
+const dot = (a, b) => {
+  let s = 0;
+  for (let i = 0; i < a.length; i++) s += a[i] * b[i];
+  return s;
+};
+
+/**
+ * מחפש את המקור של fake בתוך רשימת קבצים.
+ * onProgress(done, total) נקרא אחרי כל תמונה.
+ * מחזיר { candidates, best, seconds }
+ */
+export async function searchGallery(fake, files, onProgress = () => {}, topK = 5) {
+  const t0 = performance.now();
+  const q = await embed(fake);
+  const items = [];
+  for (let i = 0; i < files.length; i++) {
+    try {
+      const image = await decode(files[i]);
+      const e = await embed(image);
+      items.push({ image, name: files[i].name || `תמונה ${i + 1}`, similarity: dot(q, e) });
+    } catch {
+      // קובץ שלא נפתח מדלגים עליו
+    }
+    onProgress(i + 1, files.length);
+    if (i % 4 === 3) await new Promise((r) => setTimeout(r, 0));
+  }
+  items.sort((a, b) => b.similarity - a.similarity);
+  const candidates = items.slice(0, topK);
+  for (const c of candidates) c.samePercent = findEdits(compare(c.image, fake)).samePercent;
+  const best = candidates.reduce((a, b) => (b.samePercent > a.samePercent ? b : a), candidates[0]);
+  return { candidates, best, scanned: items.length, seconds: (performance.now() - t0) / 1000 };
+}
