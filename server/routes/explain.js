@@ -1,10 +1,10 @@
 // POST /api/explain
-// מקבל רק מספרים: { samePercent, changedPercent } ומחזיר הסבר בעברית.
+// Receives only numbers: { samePercent, changedPercent } and returns an explanation in Hebrew.
 //
-// TODO (תפקיד 4): לחבר מודל שפה (LLM) שיכתוב הסבר חם ואישי ודוח רשמי.
-//   - מפתח ה-API נשמר רק בקובץ server/.env (LLM_API_KEY=...) ולא עולה ל-GitHub.
-//   - לעולם לא לשלוח למודל תמונה, רק את המספרים.
-//   - אם אין מפתח, משתמשים בהסבר הקבוע שלמטה.
+// TODO (Role 4): connect a language model (LLM) to write a warm, personal explanation and a formal report.
+//   - The API key is stored only in server/.env (LLM_API_KEY=...) and is never pushed to GitHub.
+//   - Never send an image to the model, only the numbers.
+//   - If there is no key, use the fixed explanation below.
 
 import { Router } from 'express';
 
@@ -24,7 +24,7 @@ router.post('/', async (req, res) => {
   if (!Number.isFinite(samePercent) || !Number.isFinite(changedPercent)) {
     return res.status(400).json({ error: 'samePercent and changedPercent must be numbers' });
   }
-  // כאן תבוא הקריאה ל-LLM כשיהיה מפתח
+  // The LLM call goes here once there is a key
   res.json({ text: fallbackText(samePercent, changedPercent), source: 'fallback' });
 });
 

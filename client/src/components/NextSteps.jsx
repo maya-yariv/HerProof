@@ -1,6 +1,6 @@
-// "מה עושים עכשיו"
-// TODO (תפקיד 4): לבדוק ולעדכן כל קישור והנחיה מול המקור הרשמי, ולהוסיף צעדים לכל פלטפורמה.
-// TODO (תפקיד 4): תבנית הודעה "איך לספר להורים / ליועצת".
+// "What to do now"
+// TODO (Role 4): verify and update every link and instruction against the official source, and add steps for each platform.
+// TODO (Role 4): message template "how to tell parents / the school counselor".
 
 const steps = [
   { title: 'לא למחוק ולא לענות', text: 'שמרי צילומי מסך של ההודעה, הקבוצה והחשבון שהפיץ, כולל תאריך ושעה. אל תעני למי שהפיץ.' },

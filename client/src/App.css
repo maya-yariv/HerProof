@@ -1,4 +1,4 @@
-/* עיצוב בסיסי. TODO (תפקיד 3): עיצוב סופי לפי ה-Figma */
+/* Basic styling. TODO (Role 3): final design per the Figma */
 :root {
   color-scheme: light dark;
   --bg: light-dark(#ffffff, #131118);

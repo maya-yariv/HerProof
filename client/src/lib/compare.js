@@ -1,18 +1,18 @@
-// השוואה בין התמונה המקורית לתמונה שהופצה.
-// 1. יישור: מחפשים הזזה והגדלה שבהן התמונות הכי מתאימות.
-// 2. השוואה בריבועים של 8x8 פיקסלים.
-// 3. סינון רעש: מוחקים אזורים קטנים ומבודדים.
+// Comparison between the original image and the distributed image.
+// 1. Alignment: find the shift and scale at which the images match best.
+// 2. Comparison in 8x8 pixel blocks.
+// 3. Noise filtering: remove small, isolated regions.
 //
-// TODO (תפקיד 2): להחליף את מדד ההבדל ב-SSIM כדי לעמוד בדחיסה של וואטסאפ.
-// TODO (תפקיד 2): יישור לפי נקודות זהות (OpenCV.js) כדי לטפל בחיתוך וסיבוב.
+// TODO (Role 2): replace the difference metric with SSIM to withstand WhatsApp compression.
+// TODO (Role 2): feature-point alignment (OpenCV.js) to handle cropping and rotation.
 
 import { makeCanvas, widthOf, heightOf } from './image.js';
 
-const W = 640; // רוחב העבודה
-const BS = 8; // גודל ריבוע
+const W = 640; // working width
+const BS = 8; // block size
 
-// מצייר תמונה על canvas בגודל w x h, תוך שמירה על היחס המקורי שלה
-// (חשוב לצילומי מסך, שהיחס שלהם שונה מהמקור)
+// Draws an image on a w x h canvas, preserving its original aspect ratio
+// (important for screenshots, whose aspect ratio differs from the original)
 function drawInto(im, w, h, sc, dx, dy) {
   const c = makeCanvas(w, h);
   const dw = w * sc;
@@ -28,14 +28,14 @@ function gray(c) {
   return g;
 }
 
-// יישור בשני שלבים: גס (128 פיקסלים) ואז עדין (320 פיקסלים)
+// Two-stage alignment: coarse (128 pixels), then fine (320 pixels)
 function align(A, B, H) {
   const sw = 128;
   const sh = Math.round((H * sw) / W);
   const f = W / sw;
   const ga = gray(drawInto(A, sw, sh, 1, 0, 0));
   let best = { e: Infinity, sc: 1, dx: 0, dy: 0 };
-  // טווח רחב: צילום מסך יכול להיות מוגדל, מוקטן או מוזז
+  // Wide range: a screenshot may be scaled up, scaled down or shifted
   for (let sc = 0.7; sc <= 1.401; sc += 0.025) {
     const gb = gray(drawInto(B, sw, sh, sc, 0, 0));
     for (let dy = -20; dy <= 20; dy++) {
@@ -101,7 +101,7 @@ function blur(d, w, h) {
   return o;
 }
 
-/** משווה בין המקור (original) לתמונה שהופצה (fake). מחזיר אובייקט השוואה. */
+/** Compares the original with the distributed image (fake). Returns a comparison object. */
 export function compare(original, fake) {
   const H = Math.round((W * heightOf(original)) / widthOf(original));
   const p = align(original, fake, H);
@@ -126,13 +126,13 @@ export function compare(original, fake) {
       score[by * gx + bx] = s / n;
     }
   }
-  // שוליים שאבדו בגלל ההזזה לא נספרים
+  // Margins lost due to the shift are not counted
   const mx = Math.ceil((Math.abs(p.dx) + (W * Math.abs(1 - p.sc)) / 2) / BS) + 1;
   const my = Math.ceil((Math.abs(p.dy) + (H * Math.abs(1 - p.sc)) / 2) / BS) + 1;
   return { cA, cB, W, H, gx, gy, score, mx, my };
 }
 
-/** sensitivity: 10 (פחות רגיש) עד 60 (יותר רגיש) */
+/** sensitivity: 10 (less sensitive) to 60 (more sensitive) */
 export function findEdits(L, sensitivity = 40) {
   const t = 70 - sensitivity;
   const { gx, gy, score, mx, my } = L;
@@ -147,7 +147,7 @@ export function findEdits(L, sensitivity = 40) {
       raw[i] = valid[i] && score[i] > t ? 1 : 0;
     }
   }
-  // ריבוע נשאר רק אם יש לו לפחות 2 שכנים מסומנים
+  // A block is kept only if it has at least 2 marked neighbors
   for (let y = 0; y < gy; y++) {
     for (let x = 0; x < gx; x++) {
       if (!raw[y * gx + x]) continue;
@@ -156,7 +156,7 @@ export function findEdits(L, sensitivity = 40) {
       if (n >= 2) m[y * gx + x] = 1;
     }
   }
-  // אזורים קטנים מ-8 ריבועים הם רעש
+  // Regions smaller than 8 blocks are noise
   const seen = new Uint8Array(gx * gy);
   for (let s0 = 0; s0 < m.length; s0++) {
     if (!m[s0] || seen[s0]) continue;
@@ -181,7 +181,7 @@ export function findEdits(L, sensitivity = 40) {
     }
     if (comp.length < 8) for (const c of comp) m[c] = 0;
   }
-  // הרחבה בריבוע אחד לכל כיוון, כדי לכסות את השוליים
+  // Expand by one block in every direction to cover the edges
   const d = new Uint8Array(m);
   for (let y = 0; y < gy; y++) {
     for (let x = 0; x < gx; x++) {
@@ -204,7 +204,7 @@ export function findEdits(L, sensitivity = 40) {
   };
 }
 
-/** מצייר את האזורים שנערכו. cover=true מכסה אותם לגמרי (לתמונת ההוכחה). */
+/** Draws the edited regions. cover=true covers them completely (for the proof image). */
 export function paintEdits(ctx, L, mask, cover, color = '#d1235f') {
   const { gx, gy } = L;
   const on = (x, y) => x >= 0 && y >= 0 && x < gx && y < gy && mask[y * gx + x];
@@ -239,7 +239,7 @@ export function paintEdits(ctx, L, mask, cover, color = '#d1235f') {
   ctx.stroke();
 }
 
-/** תמונת הוכחה: הזיוף (מכוסה) משמאל, המקור מימין, ושורת פרטים למטה. */
+/** Proof image: the fake (covered) on the left, the original on the right, and a details line at the bottom. */
 export function makeProof(L, edits) {
   const { cA, cB, W: w, H: h } = L;
   const gap = 16;

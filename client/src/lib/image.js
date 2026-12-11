@@ -1,4 +1,4 @@
-// כלי עזר לתמונות: פתיחת קובץ, ציור על canvas, גודל התמונה
+// Image helpers: opening a file, drawing on a canvas, image size
 
 export async function decode(file) {
   try {
@@ -29,7 +29,7 @@ export function toCanvas(src, w, h) {
   return c;
 }
 
-// תמונה מוקטנת לתצוגה (data URL)
+// Downscaled image for display (data URL)
 export function thumbnail(src, w = 300) {
   const h = Math.round((w * heightOf(src)) / widthOf(src));
   return toCanvas(src, w, h).toDataURL('image/jpeg', 0.82);

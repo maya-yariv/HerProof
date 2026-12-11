@@ -1,4 +1,4 @@
-// רשת המועמדות: 5 התמונות הכי דומות, עם דמיון AI ואחוז זהות
+// Candidates grid: the 5 most similar images, with AI similarity and identity percentage
 import { thumbnail } from '../lib/image.js';
 
 export default function Candidates({ result, selected, onSelect }) {

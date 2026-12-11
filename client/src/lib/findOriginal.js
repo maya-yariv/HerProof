@@ -1,19 +1,19 @@
-// חיפוש התמונה המקורית בגלריה.
-// שלב 1 (AI): מודל MobileNetV2 הופך כל תמונה לווקטור של 1,280 מספרים,
-//             והתמונות עם הווקטור הכי קרוב לזיוף הן המועמדות.
-// שלב 2 (השוואה): את 5 המועמדות הראשונות מריצים ב-compare, והמקור הסביר
-//             הוא זו שהכי הרבה ממנה זהה לזיוף.
+// Search for the original image in the gallery.
+// Stage 1 (AI): a MobileNetV2 model turns each image into a vector of 1,280 numbers,
+//             and the images with the vectors closest to the fake are the candidates.
+// Stage 2 (comparison): the top 5 candidates are run through compare, and the likely original
+//             is the one with the largest part identical to the fake.
 //
-// TODO (תפקיד 1): להעביר את הסריקה ל-Web Worker כדי שהדף לא ייתקע.
-// TODO (תפקיד 1): לשמור וקטורים ב-IndexedDB כדי שהחיפוש הבא יהיה מיידי.
-// TODO (תפקיד 1): לבדוק מודלים חזקים יותר (CLIP / DINOv2) ולהשוות על מאגר הבדיקה.
-// TODO (תפקיד 1): חיפוש בתוך ה-ZIP של אינסטגרם (ספריית JSZip).
+// TODO (Role 1): move the scan to a Web Worker so the page doesn't freeze.
+// TODO (Role 1): store vectors in IndexedDB so the next search is instant.
+// TODO (Role 1): try stronger models (CLIP / DINOv2) and compare on the test set.
+// TODO (Role 1): search inside the Instagram ZIP export (JSZip library).
 
-import * as ort from 'onnxruntime-web/wasm'; // גרסת wasm בלבד, בלי WebGPU
+import * as ort from 'onnxruntime-web/wasm'; // wasm build only, no WebGPU
 import { decode, toCanvas } from './image.js';
 import { compare, findEdits } from './compare.js';
 
-// Vite מגיש את קבצי ה-wasm של ONNX Runtime ישירות מ-node_modules
+// Vite serves the ONNX Runtime wasm files directly from node_modules
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import mjsUrl from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
 
@@ -32,7 +32,7 @@ export function loadModel() {
 const MEAN = [0.485, 0.456, 0.406];
 const STD = [0.229, 0.224, 0.225];
 
-/** הופך תמונה לווקטור מנורמל באורך 1,280 */
+/** Turns an image into a normalized vector of length 1,280 */
 export async function embed(src) {
   const session = await loadModel();
   const size = 224;
@@ -56,9 +56,9 @@ const dot = (a, b) => {
 };
 
 /**
- * מחפש את המקור של fake בתוך רשימת קבצים.
- * onProgress(done, total) נקרא אחרי כל תמונה.
- * מחזיר { candidates, best, seconds }
+ * Searches for the original of fake within a list of files.
+ * onProgress(done, total) is called after each image.
+ * Returns { candidates, best, seconds }
  */
 export async function searchGallery(fake, files, onProgress = () => {}, topK = 5) {
   const t0 = performance.now();
@@ -70,7 +70,7 @@ export async function searchGallery(fake, files, onProgress = () => {}, topK = 5
       const e = await embed(image);
       items.push({ image, name: files[i].name || `תמונה ${i + 1}`, similarity: dot(q, e) });
     } catch {
-      // קובץ שלא נפתח מדלגים עליו
+      // Skip files that fail to open
     }
     onProgress(i + 1, files.length);
     if (i % 4 === 3) await new Promise((r) => setTimeout(r, 0));

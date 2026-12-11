@@ -1,4 +1,4 @@
-// אזור העלאה: לחיצה או גרירה של קובץ (או כמה קבצים כש-multiple)
+// Upload area: click or drag a file (or several files when multiple)
 import { useState } from 'react';
 
 export default function ImageDrop({ title, subtitle, multiple = false, preview, onFiles }) {

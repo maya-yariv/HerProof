@@ -5,7 +5,7 @@ import explainRouter from './routes/explain.js';
 
 const app = express();
 app.use(cors());
-app.use(express.json({ limit: '10kb' })); // רק מספרים וטקסט. השרת לעולם לא מקבל תמונות.
+app.use(express.json({ limit: '10kb' })); // Only numbers and text. The server never receives images.
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 app.use('/api/explain', explainRouter);

@@ -1,4 +1,4 @@
-// תוצאת ההשוואה: אחוז זהות, הסבר, שתי התמונות ותמונת ההוכחה
+// Comparison result: identity percentage, explanation, both images and the proof image
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { compare, findEdits, paintEdits, makeProof } from '../lib/compare.js';
 
@@ -30,7 +30,7 @@ export default function Result({ original, fake }) {
     }
   }, [L, edits, cover]);
 
-  // הסבר מהשרת. נשלחים רק מספרים, אף פעם לא תמונה.
+  // Explanation from the server. Only numbers are sent, never an image.
   useEffect(() => {
     const ctrl = new AbortController();
     fetch('/api/explain', {

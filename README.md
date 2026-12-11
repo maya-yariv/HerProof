@@ -1,64 +1,64 @@
 # HerProof
 
-**HerProof מוצאת את התמונה שממנה נוצר זיוף, ומראה בדיוק מה נערך, בלי שאף תמונה יוצאת מהטלפון.**
+**HerProof finds the image a fake was made from and shows exactly what was edited, without any image ever leaving the phone.**
 
-פרויקט להאקתון BeSafe של QueenB (23.12.2026).
+A project for QueenB's BeSafe hackathon (23.12.2026).
 
-## איך זה עובד
-1. הנערה מעלה את התמונה שהופצה.
-2. היא בוחרת תמונות מהגלריה. מודל AI (MobileNetV2) מוצא את 5 התמונות הכי דומות.
-3. השוואה מדויקת קובעת איזו מהן היא המקור, ומסמנת את האזורים שנערכו.
-4. היא מקבלת תמונת הוכחה שבה האזורים שנערכו מכוסים, הסבר, וצעדים להמשך.
+## How it works
+1. The girl uploads the image that was distributed.
+2. She selects images from her gallery. An AI model (MobileNetV2) finds the 5 most similar ones.
+3. A precise comparison determines which of them is the original and marks the edited regions.
+4. She gets a proof image with the edited regions covered, an explanation, and next steps.
 
-**עיקרון מרכזי:** כל עיבוד התמונות קורה בדפדפן. השרת מקבל רק מספרים, אף פעם לא תמונות.
+**Core principle:** all image processing happens in the browser. The server only receives numbers, never images.
 
-## הרצה מקומית
-צריך [Node.js](https://nodejs.org) גרסה 20 ומעלה.
+## Running locally
+Requires [Node.js](https://nodejs.org) version 20 or later.
 
 ```bash
-# טרמינל 1: השרת
+# Terminal 1: the server
 cd server
 npm install
 npm run dev        # http://localhost:5000
 
-# טרמינל 2: האתר
+# Terminal 2: the website
 cd client
 npm install
 npm run dev        # http://localhost:5173
 ```
 
-פותחים את http://localhost:5173 בדפדפן.
+Open http://localhost:5173 in your browser.
 
-## מבנה הפרויקט
+## Project structure
 ```
-client/                      האתר (React + Vite)
-  public/model/feat_q.onnx   מודל ה-AI (MobileNetV2, 2.3MB)
-  src/App.jsx                המסך הראשי והמסלול
+client/                      The website (React + Vite)
+  public/model/feat_q.onnx   The AI model (MobileNetV2, 2.3MB)
+  src/App.jsx                Main screen and flow
   src/components/            ImageDrop, Candidates, Result, NextSteps
-  src/lib/image.js           כלי עזר לתמונות
-  src/lib/compare.js         יישור, השוואה, סימון ותמונת הוכחה
-  src/lib/findOriginal.js    חיפוש המקור בגלריה עם AI
-server/                      שרת (Express)
+  src/lib/image.js           Image helpers
+  src/lib/compare.js         Alignment, comparison, marking and proof image
+  src/lib/findOriginal.js    AI search for the original in the gallery
+server/                      Server (Express)
   index.js
-  routes/explain.js          הסבר בעברית (כרגע טקסט קבוע, בהמשך LLM)
+  routes/explain.js          Explanation in Hebrew (currently fixed text, later an LLM)
 ```
 
-## חלוקת עבודה
-חפשו `TODO (תפקיד X)` בקוד: שם מסומנות המשימות של כל אחת.
+## Division of work
+Search the code for `TODO (Role X)`: that's where each person's tasks are marked.
 
-| תפקיד | קבצים עיקריים | משימות ראשונות |
+| Role | Main files | First tasks |
 | --- | --- | --- |
-| 1. חיפוש AI | `lib/findOriginal.js` | Web Worker, שמירת וקטורים ב-IndexedDB, מדידה על מאגר הבדיקה, ZIP של אינסטגרם |
-| 2. השוואה | `lib/compare.js` | **עדיפות עליונה:** יישור לפי נקודות זהות (OpenCV.js), כי היום צילום מסך עם מסגור שונה לא מתיישר. אחר כך SSIM |
-| 3. האתר | `App.jsx`, `components/`, `App.css` | עיצוב לפי Figma, מסכים, בדיקה בטלפונים |
-| 4. שרת ותוכן | `server/`, `components/NextSteps.jsx` | חיבור LLM, דוח PDF, אימות כל ההנחיות בדף "מה עושים עכשיו" |
+| 1. AI search | `lib/findOriginal.js` | Web Worker, storing vectors in IndexedDB, measuring on the test set, Instagram ZIP |
+| 2. Comparison | `lib/compare.js` | **Top priority:** feature-point alignment (OpenCV.js), because a screenshot with different framing doesn't align today. Then SSIM |
+| 3. Website | `App.jsx`, `components/`, `App.css` | Design per Figma, screens, testing on phones |
+| 4. Server and content | `server/`, `components/NextSteps.jsx` | LLM integration, PDF report, verifying all guidance on the "What to do now" page |
 
-## מגבלות ידועות
-- **יישור:** עובד כשהתמונה שהופצה היא אותו צילום, גם אם הוגדל מעט או הוזז. צילום מסך עם חיתוך או מסגור שונה מהותית עדיין לא מתיישר (משימה לתפקיד 2).
-- **דחיסה:** וואטסאפ עלול ליצור סימונים מיותרים ברגישות גבוהה (SSIM יעזור).
-- **בלי מקור:** אם התמונה נוצרה מאפס, אין מה להשוות. זה השלב הבא, לא חלק מההאקתון.
+## Known limitations
+- **Alignment:** works when the distributed image is the same photo, even if slightly scaled or shifted. A screenshot with substantially different cropping or framing doesn't align yet (a task for Role 2).
+- **Compression:** WhatsApp may cause false marks at high sensitivity (SSIM will help).
+- **No original:** if the image was generated from scratch, there's nothing to compare against. That's the next stage, not part of the hackathon.
 
-## כללים
-- **אסור להשתמש בתמונות אינטימיות**, לא בבדיקות, לא בדמו ולא במאגר הבדיקה. רק תמונות רגילות, חפצים, נופים, או תמונות שלנו בלבוש מלא.
-- כל אחת עובדת על ענף (branch) משלה, ומחברות לענף `main` רק קוד שעובד, דרך Pull Request.
-- מפתחות API נשמרים רק ב-`server/.env`, שלא עולה ל-GitHub. דוגמה: `server/.env.example`.
+## Rules
+- **Never use intimate images**: not in tests, not in the demo, and not in the test set. Only ordinary images, objects, landscapes, or photos of ourselves fully clothed.
+- Everyone works on their own branch, and only working code is merged into `main`, through a Pull Request.
+- API keys are stored only in `server/.env`, which is never pushed to GitHub. Example: `server/.env.example`.
