@@ -1,5 +1,5 @@
 // Comparison between the original image and the distributed image.
-// 1. Alignment: find the shift and scale at which the images match best.
+// 1. ;ment: find the shift and scale at which the images match best.
 // 2. Comparison in 8x8 pixel blocks.
 // 3. Noise filtering: remove small, isolated regions.
 //
@@ -21,6 +21,116 @@ function drawInto(im, w, h, sc, dx, dy) {
   return c;
 }
 
+// מצייר תמונה לתוך canvas במידותיה המדויקות (לשימוש ב-OpenCV לפני היישור)
+function toNativeCanvas(im) {
+  const w = widthOf(im);
+  const h = heightOf(im);
+  const c = makeCanvas(w, h);
+  c.getContext('2d').drawImage(im, 0, 0, w, h);
+  return c;
+}
+
+// יישור חכם בעזרת OpenCV.js: מוצא נקודות זהות (ORB) ומחשב התמרת פרספקטיבה (Homography)
+function alignWithOpenCV(original, fake, W, H) {
+  const cv = window.cv;
+  if (!cv || typeof cv.ORB !== 'function') return null;
+
+  const cOrig = drawInto(original, W, H, 1, 0, 0);
+  const cFakeNative = toNativeCanvas(fake);
+
+  let matOrig = null, matFake = null;
+  let grayOrig = null, grayFake = null, emptyMask = null;
+  let orb = null, kpOrig = null, kpFake = null;
+  let desOrig = null, desFake = null;
+  let bf = null, matches = null;
+  let srcPts = null, dstPts = null, inlierMask = null, HMat = null;
+  let warpedFake = null, onesMask = null, warpedMask = null;
+
+  try {
+    matOrig = cv.imread(cOrig);
+    matFake = cv.imread(cFakeNative);
+
+    grayOrig = new cv.Mat();
+    grayFake = new cv.Mat();
+    cv.cvtColor(matOrig, grayOrig, cv.COLOR_RGBA2GRAY);
+    cv.cvtColor(matFake, grayFake, cv.COLOR_RGBA2GRAY);
+
+    // שלב 1: איתור נקודות עוגן (ORB)
+    orb = new cv.ORB(1200);
+    kpOrig = new cv.KeyPointVector();
+    kpFake = new cv.KeyPointVector();
+    desOrig = new cv.Mat();
+    desFake = new cv.Mat();
+    emptyMask = new cv.Mat();
+    orb.detectAndCompute(grayOrig, emptyMask, kpOrig, desOrig);
+    orb.detectAndCompute(grayFake, emptyMask, kpFake, desFake);
+
+    if (desOrig.empty() || desFake.empty() || kpOrig.size() < 10 || kpFake.size() < 10) {
+      return null;
+    }
+
+    // שלב 2: שידוך נקודות וסינון התאמות חלשות (Ratio Test)
+    bf = new cv.BFMatcher(cv.NORM_HAMMING, false);
+    matches = new cv.DMatchVectorVector();
+    bf.knnMatch(desFake, desOrig, matches, 2);
+
+    const goodSrc = [];
+    const goodDst = [];
+    for (let i = 0; i < matches.size(); i++) {
+      const pair = matches.get(i);
+      if (pair.size() >= 2) {
+        const m = pair.get(0);
+        const n = pair.get(1);
+        if (m.distance < 0.75 * n.distance) {
+          const ptFake = kpFake.get(m.queryIdx).pt;
+          const ptOrig = kpOrig.get(m.trainIdx).pt;
+          goodSrc.push(ptFake.x, ptFake.y);
+          goodDst.push(ptOrig.x, ptOrig.y);
+        }
+      }
+      pair.delete();
+    }
+
+    if (goodSrc.length / 2 < 10) return null;
+
+    // שלב 3: חישוב מטריצת היישור (Homography) תוך התעלמות מאזורים שנערכו (RANSAC)
+    srcPts = cv.matFromArray(goodSrc.length / 2, 1, cv.CV_32FC2, goodSrc);
+    dstPts = cv.matFromArray(goodDst.length / 2, 1, cv.CV_32FC2, goodDst);
+    inlierMask = new cv.Mat();
+    HMat = cv.findHomography(srcPts, dstPts, cv.RANSAC, 5.0, inlierMask);
+
+    if (HMat.empty()) return null;
+
+    let inliers = 0;
+    for (let i = 0; i < inlierMask.rows; i++) {
+      if (inlierMask.data[i]) inliers++;
+    }
+    if (inliers < 8) return null;
+
+    // שלב 4: עיוות התמונה החשודה כך שתתלבש על המקור + יצירת מסיכת אזורים קיימים
+    warpedFake = new cv.Mat();
+    const dsize = new cv.Size(W, H);
+    cv.warpPerspective(matFake, warpedFake, HMat, dsize, cv.INTER_LINEAR, cv.BORDER_CONSTANT, new cv.Scalar(0, 0, 0, 255));
+
+    onesMask = cv.Mat.ones(matFake.rows, matFake.cols, cv.CV_8UC1);
+    warpedMask = new cv.Mat();
+    cv.warpPerspective(onesMask, warpedMask, HMat, dsize, cv.INTER_NEAREST, cv.BORDER_CONSTANT, new cv.Scalar(0));
+
+    const cB = makeCanvas(W, H);
+    cv.imshow(cB, warpedFake);
+
+    const validPixels = new Uint8Array(warpedMask.data);
+
+    return { cA: cOrig, cB, validPixels };
+  } catch (err) {
+    console.warn('OpenCV alignment fallback:', err);
+    return null;
+  } finally {
+    [matOrig, matFake, grayOrig, grayFake, emptyMask, orb, kpOrig, kpFake, desOrig, desFake, bf, matches, srcPts, dstPts, inlierMask, HMat, warpedFake, onesMask, warpedMask]
+      .forEach((obj) => { if (obj && typeof obj.delete === 'function') obj.delete(); });
+  }
+}
+
 function gray(c) {
   const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
   const g = new Float32Array(c.width * c.height);
@@ -29,7 +139,7 @@ function gray(c) {
 }
 
 // Two-stage alignment: coarse (128 pixels), then fine (320 pixels)
-function align(A, B, H) {
+function alignFallback(A, B, H) {
   const sw = 128;
   const sh = Math.round((H * sw) / W);
   const f = W / sw;
@@ -104,13 +214,48 @@ function blur(d, w, h) {
 /** Compares the original with the distributed image (fake). Returns a comparison object. */
 export function compare(original, fake) {
   const H = Math.round((W * heightOf(original)) / widthOf(original));
-  const p = align(original, fake, H);
-  const cA = drawInto(original, W, H, 1, 0, 0);
-  const cB = drawInto(fake, W, H, p.sc, p.dx, p.dy);
-  const a = blur(cA.getContext('2d').getImageData(0, 0, W, H).data, W, H);
-  const b = blur(cB.getContext('2d').getImageData(0, 0, W, H).data, W, H);
   const gx = Math.ceil(W / BS);
   const gy = Math.ceil(H / BS);
+
+  // מנסים קודם יישור חכם עם OpenCV; אם נכשל, חוזרים לגיבוי
+  const cvAligned = alignWithOpenCV(original, fake, W, H);
+  let cA, cB, validBlocks;
+
+  if (cvAligned) {
+    cA = cvAligned.cA;
+    cB = cvAligned.cB;
+    validBlocks = new Uint8Array(gx * gy);
+    for (let by = 0; by < gy; by++) {
+      for (let bx = 0; bx < gx; bx++) {
+        let allInside = 1;
+        for (let y = by * BS; y < Math.min(H, by * BS + BS); y++) {
+          for (let x = bx * BS; x < Math.min(W, bx * BS + BS); x++) {
+            if (!cvAligned.validPixels[y * W + x]) {
+              allInside = 0;
+              break;
+            }
+          }
+          if (!allInside) break;
+        }
+        validBlocks[by * gx + bx] = allInside;
+      }
+    }
+  } else {
+    const p = alignFallback(original, fake, H);
+    cA = drawInto(original, W, H, 1, 0, 0);
+    cB = drawInto(fake, W, H, p.sc, p.dx, p.dy);
+    const mx = Math.ceil((Math.abs(p.dx) + (W * Math.abs(1 - p.sc)) / 2) / BS) + 1;
+    const my = Math.ceil((Math.abs(p.dy) + (H * Math.abs(1 - p.sc)) / 2) / BS) + 1;
+    validBlocks = new Uint8Array(gx * gy);
+    for (let y = 0; y < gy; y++) {
+      for (let x = 0; x < gx; x++) {
+        validBlocks[y * gx + x] = x >= mx && y >= my && x < gx - mx && y < gy - my ? 1 : 0;
+      }
+    }
+  }
+
+  const a = blur(cA.getContext('2d').getImageData(0, 0, W, H).data, W, H);
+  const b = blur(cB.getContext('2d').getImageData(0, 0, W, H).data, W, H);
   const score = new Float32Array(gx * gy);
   for (let by = 0; by < gy; by++) {
     for (let bx = 0; bx < gx; bx++) {
@@ -126,24 +271,20 @@ export function compare(original, fake) {
       score[by * gx + bx] = s / n;
     }
   }
-  // Margins lost due to the shift are not counted
-  const mx = Math.ceil((Math.abs(p.dx) + (W * Math.abs(1 - p.sc)) / 2) / BS) + 1;
-  const my = Math.ceil((Math.abs(p.dy) + (H * Math.abs(1 - p.sc)) / 2) / BS) + 1;
-  return { cA, cB, W, H, gx, gy, score, mx, my };
+  return { cA, cB, W, H, gx, gy, score, validBlocks };
 }
 
 /** sensitivity: 10 (less sensitive) to 60 (more sensitive) */
 export function findEdits(L, sensitivity = 40) {
   const t = 70 - sensitivity;
-  const { gx, gy, score, mx, my } = L;
+  const { gx, gy, score, validBlocks } = L;
   const raw = new Uint8Array(gx * gy);
   const m = new Uint8Array(gx * gy);
-  const valid = new Uint8Array(gx * gy);
+  const valid = validBlocks;
   const inside = (x, y) => x >= 0 && y >= 0 && x < gx && y < gy;
   for (let y = 0; y < gy; y++) {
     for (let x = 0; x < gx; x++) {
       const i = y * gx + x;
-      valid[i] = x >= mx && y >= my && x < gx - mx && y < gy - my ? 1 : 0;
       raw[i] = valid[i] && score[i] > t ? 1 : 0;
     }
   }
