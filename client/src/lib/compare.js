@@ -1,5 +1,5 @@
 // Comparison between the original image and the distributed image.
-// 1. ;ment: find the shift and scale at which the images match best.
+// 1. Alignment: find the shift and scale at which the images match best.
 // 2. Comparison in 8x8 pixel blocks.
 // 3. Noise filtering: remove small, isolated regions.
 //
