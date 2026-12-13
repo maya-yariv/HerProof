@@ -1,18 +1,17 @@
-// Comparison between the original image and the distributed image.
-// 1. Alignment: find the shift and scale at which the images match best.
-// 2. Comparison in 8x8 pixel blocks.
-// 3. Noise filtering: remove small, isolated regions.
+// Compares the original image against the circulated (suspect) image.
+// 1. Alignment: aligns the images using OpenCV.js feature matching (with a scale/translation fallback).
+// 2. Block comparison: compares the images in 8x8 pixel blocks.
+// 3. Noise filtering: removes small, isolated difference regions.
 //
-// TODO (Role 2): replace the difference metric with SSIM to withstand WhatsApp compression.
-// TODO (Role 2): feature-point alignment (OpenCV.js) to handle cropping and rotation.
+// TODO (Role 2): Replace the diff metric with SSIM for better resilience to WhatsApp compression.
 
 import { makeCanvas, widthOf, heightOf } from './image.js';
 
-const W = 640; // working width
-const BS = 8; // block size
+const W = 640; // Working width
+const BS = 8; // Block size
 
-// Draws an image on a w x h canvas, preserving its original aspect ratio
-// (important for screenshots, whose aspect ratio differs from the original)
+// Draws an image onto a w x h canvas while preserving its original aspect ratio
+// (important for screenshots, which often have a different aspect ratio than the original)
 function drawInto(im, w, h, sc, dx, dy) {
   const c = makeCanvas(w, h);
   const dw = w * sc;
@@ -21,7 +20,7 @@ function drawInto(im, w, h, sc, dx, dy) {
   return c;
 }
 
-// מצייר תמונה לתוך canvas במידותיה המדויקות (לשימוש ב-OpenCV לפני היישור)
+// Draws an image onto a canvas at its native dimensions (used by OpenCV before alignment)
 function toNativeCanvas(im) {
   const w = widthOf(im);
   const h = heightOf(im);
@@ -30,7 +29,7 @@ function toNativeCanvas(im) {
   return c;
 }
 
-// יישור חכם בעזרת OpenCV.js: מוצא נקודות זהות (ORB) ומחשב התמרת פרספקטיבה (Homography)
+// Smart alignment using OpenCV.js: detects keypoints (ORB) and computes a perspective transform (Homography)
 function alignWithOpenCV(original, fake, W, H) {
   const cv = window.cv;
   if (!cv || typeof cv.ORB !== 'function') return null;
@@ -55,7 +54,7 @@ function alignWithOpenCV(original, fake, W, H) {
     cv.cvtColor(matOrig, grayOrig, cv.COLOR_RGBA2GRAY);
     cv.cvtColor(matFake, grayFake, cv.COLOR_RGBA2GRAY);
 
-    // שלב 1: איתור נקודות עוגן (ORB)
+    // Step 1: Detect keypoints and compute descriptors (ORB)
     orb = new cv.ORB(1200);
     kpOrig = new cv.KeyPointVector();
     kpFake = new cv.KeyPointVector();
@@ -69,7 +68,7 @@ function alignWithOpenCV(original, fake, W, H) {
       return null;
     }
 
-    // שלב 2: שידוך נקודות וסינון התאמות חלשות (Ratio Test)
+    // Step 2: Match descriptors and filter weak matches (Lowe's Ratio Test)
     bf = new cv.BFMatcher(cv.NORM_HAMMING, false);
     matches = new cv.DMatchVectorVector();
     bf.knnMatch(desFake, desOrig, matches, 2);
@@ -93,7 +92,7 @@ function alignWithOpenCV(original, fake, W, H) {
 
     if (goodSrc.length / 2 < 10) return null;
 
-    // שלב 3: חישוב מטריצת היישור (Homography) תוך התעלמות מאזורים שנערכו (RANSAC)
+    // Step 3: Compute alignment matrix (Homography) while ignoring edited regions (RANSAC)
     srcPts = cv.matFromArray(goodSrc.length / 2, 1, cv.CV_32FC2, goodSrc);
     dstPts = cv.matFromArray(goodDst.length / 2, 1, cv.CV_32FC2, goodDst);
     inlierMask = new cv.Mat();
@@ -107,7 +106,7 @@ function alignWithOpenCV(original, fake, W, H) {
     }
     if (inliers < 8) return null;
 
-    // שלב 4: עיוות התמונה החשודה כך שתתלבש על המקור + יצירת מסיכת אזורים קיימים
+    // Step 4: Warp the suspect image onto the original frame and generate a valid-region mask
     warpedFake = new cv.Mat();
     const dsize = new cv.Size(W, H);
     cv.warpPerspective(matFake, warpedFake, HMat, dsize, cv.INTER_LINEAR, cv.BORDER_CONSTANT, new cv.Scalar(0, 0, 0, 255));
@@ -138,14 +137,14 @@ function gray(c) {
   return g;
 }
 
-// Two-stage alignment: coarse (128 pixels), then fine (320 pixels)
+// Two-stage fallback alignment: coarse (128px) followed by fine (320px)
 function alignFallback(A, B, H) {
   const sw = 128;
   const sh = Math.round((H * sw) / W);
   const f = W / sw;
   const ga = gray(drawInto(A, sw, sh, 1, 0, 0));
   let best = { e: Infinity, sc: 1, dx: 0, dy: 0 };
-  // Wide range: a screenshot may be scaled up, scaled down or shifted
+  // Wide search range: a screenshot may be scaled up, scaled down, or shifted
   for (let sc = 0.7; sc <= 1.401; sc += 0.025) {
     const gb = gray(drawInto(B, sw, sh, sc, 0, 0));
     for (let dy = -20; dy <= 20; dy++) {
@@ -211,13 +210,13 @@ function blur(d, w, h) {
   return o;
 }
 
-/** Compares the original with the distributed image (fake). Returns a comparison object. */
+/** Compares the original image against the circulated image (fake). Returns a comparison object. */
 export function compare(original, fake) {
   const H = Math.round((W * heightOf(original)) / widthOf(original));
   const gx = Math.ceil(W / BS);
   const gy = Math.ceil(H / BS);
 
-  // מנסים קודם יישור חכם עם OpenCV; אם נכשל, חוזרים לגיבוי
+  // Try smart OpenCV alignment first; fall back to grid search if it fails
   const cvAligned = alignWithOpenCV(original, fake, W, H);
   let cA, cB, validBlocks;
 
@@ -288,7 +287,7 @@ export function findEdits(L, sensitivity = 40) {
       raw[i] = valid[i] && score[i] > t ? 1 : 0;
     }
   }
-  // A block is kept only if it has at least 2 marked neighbors
+  // Keep a block only if it has at least 2 flagged neighbors
   for (let y = 0; y < gy; y++) {
     for (let x = 0; x < gx; x++) {
       if (!raw[y * gx + x]) continue;
@@ -297,7 +296,7 @@ export function findEdits(L, sensitivity = 40) {
       if (n >= 2) m[y * gx + x] = 1;
     }
   }
-  // Regions smaller than 8 blocks are noise
+  // Connected regions smaller than 8 blocks are treated as noise
   const seen = new Uint8Array(gx * gy);
   for (let s0 = 0; s0 < m.length; s0++) {
     if (!m[s0] || seen[s0]) continue;
@@ -322,7 +321,7 @@ export function findEdits(L, sensitivity = 40) {
     }
     if (comp.length < 8) for (const c of comp) m[c] = 0;
   }
-  // Expand by one block in every direction to cover the edges
+  // Dilate by 1 block in every direction to cover borders
   const d = new Uint8Array(m);
   for (let y = 0; y < gy; y++) {
     for (let x = 0; x < gx; x++) {
@@ -345,7 +344,7 @@ export function findEdits(L, sensitivity = 40) {
   };
 }
 
-/** Draws the edited regions. cover=true covers them completely (for the proof image). */
+/** Draws the edited regions. cover=true masks them completely (for the proof image). */
 export function paintEdits(ctx, L, mask, cover, color = '#d1235f') {
   const { gx, gy } = L;
   const on = (x, y) => x >= 0 && y >= 0 && x < gx && y < gy && mask[y * gx + x];
@@ -380,7 +379,7 @@ export function paintEdits(ctx, L, mask, cover, color = '#d1235f') {
   ctx.stroke();
 }
 
-/** Proof image: the fake (covered) on the left, the original on the right, and a details line at the bottom. */
+/** Generates the proof image: masked fake on the left, original on the right, and a summary caption below. */
 export function makeProof(L, edits) {
   const { cA, cB, W: w, H: h } = L;
   const gap = 16;
