@@ -30,6 +30,28 @@ function toNativeCanvas(im) {
   return c;
 }
 
+function invertHomography(matrix) {
+  const [a, b, c, d, e, f, g, h, i] = matrix;
+  const A = e * i - f * h;
+  const B = f * g - d * i;
+  const C = d * h - e * g;
+  const determinant = a * A + b * B + c * C;
+  if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-12) return null;
+  return [
+    A / determinant, (c * h - b * i) / determinant, (b * f - c * e) / determinant,
+    B / determinant, (a * i - c * g) / determinant, (c * d - a * f) / determinant,
+    C / determinant, (b * g - a * h) / determinant, (a * e - b * d) / determinant,
+  ];
+}
+
+function projectPoint(matrix, x, y) {
+  const denominator = matrix[6] * x + matrix[7] * y + matrix[8];
+  if (!Number.isFinite(denominator) || Math.abs(denominator) < 1e-12) return null;
+  const px = (matrix[0] * x + matrix[1] * y + matrix[2]) / denominator;
+  const py = (matrix[3] * x + matrix[4] * y + matrix[5]) / denominator;
+  return Number.isFinite(px) && Number.isFinite(py) ? [px, py] : null;
+}
+
 // יישור חכם בעזרת OpenCV.js: מוצא נקודות זהות (ORB) ומחשב התמרת פרספקטיבה (Homography)
 function alignWithOpenCV(original, fake, W, H) {
   const cv = window.cv;
@@ -107,6 +129,9 @@ function alignWithOpenCV(original, fake, W, H) {
     }
     if (inliers < 8) return null;
 
+    const sourceToAligned = Array.from(HMat.data64F || HMat.data32F);
+    if (sourceToAligned.length !== 9 || !invertHomography(sourceToAligned)) return null;
+
     // שלב 4: עיוות התמונה החשודה כך שתתלבש על המקור + יצירת מסיכת אזורים קיימים
     warpedFake = new cv.Mat();
     const dsize = new cv.Size(W, H);
@@ -121,7 +146,7 @@ function alignWithOpenCV(original, fake, W, H) {
 
     const validPixels = new Uint8Array(warpedMask.data);
 
-    return { cA: cOrig, cB, validPixels };
+    return { cA: cOrig, cB, validPixels, sourceToAligned };
   } catch (err) {
     console.warn('OpenCV alignment fallback:', err);
     return null;
@@ -219,11 +244,12 @@ export function compare(original, fake) {
 
   // מנסים קודם יישור חכם עם OpenCV; אם נכשל, חוזרים לגיבוי
   const cvAligned = alignWithOpenCV(original, fake, W, H);
-  let cA, cB, validBlocks;
+  let cA, cB, validBlocks, sourceToAligned;
 
   if (cvAligned) {
     cA = cvAligned.cA;
     cB = cvAligned.cB;
+    sourceToAligned = cvAligned.sourceToAligned;
     validBlocks = new Uint8Array(gx * gy);
     for (let by = 0; by < gy; by++) {
       for (let bx = 0; bx < gx; bx++) {
@@ -244,6 +270,12 @@ export function compare(original, fake) {
     const p = alignFallback(original, fake, H);
     cA = drawInto(original, W, H, 1, 0, 0);
     cB = drawInto(fake, W, H, p.sc, p.dx, p.dy);
+    const scale = (W * p.sc) / widthOf(fake);
+    sourceToAligned = [
+      scale, 0, (W - W * p.sc) / 2 + p.dx,
+      0, scale, (H - (W * p.sc * heightOf(fake)) / widthOf(fake)) / 2 + p.dy,
+      0, 0, 1,
+    ];
     const mx = Math.ceil((Math.abs(p.dx) + (W * Math.abs(1 - p.sc)) / 2) / BS) + 1;
     const my = Math.ceil((Math.abs(p.dy) + (H * Math.abs(1 - p.sc)) / 2) / BS) + 1;
     validBlocks = new Uint8Array(gx * gy);
@@ -271,7 +303,7 @@ export function compare(original, fake) {
       score[by * gx + bx] = s / n;
     }
   }
-  return { cA, cB, W, H, gx, gy, score, validBlocks };
+  return { cA, cB, rawFake: toNativeCanvas(fake), sourceToAligned, W, H, gx, gy, score, validBlocks };
 }
 
 /** sensitivity: 10 (פחות רגיש) עד 60 (יותר רגיש) */
@@ -377,7 +409,7 @@ export function paintEdits(ctx, L, mask, cover, color = '#6850bd', overlayColor 
 
 /** תמונת ההשוואה: הזיוף משמאל, המקור מימין, ושורת פרטים למטה. */
 export function makeProof(L, edits, cover = true, color = '#6850bd', overlayColor = color) {
-  const { cA, cB, W: w, H: h } = L;
+  const { cA, rawFake, sourceToAligned, W: w, H: h } = L;
   const gap = 16;
   const cap = 64;
   const P = makeCanvas(w * 2 + gap, h + cap);
@@ -387,8 +419,8 @@ export function makeProof(L, edits, cover = true, color = '#6850bd', overlayColo
   x.drawImage(cA, w + gap, 0);
   const t = makeCanvas(w, h);
   const tx = t.getContext('2d');
-  tx.drawImage(cB, 0, 0);
-  paintEdits(tx, L, edits.mask, cover, color, overlayColor);
+  tx.drawImage(drawInto(rawFake, w, h, 1, 0, 0), 0, 0);
+  paintEditsOnSource(tx, L, edits.mask, cover, color, overlayColor, sourceToAligned);
   x.drawImage(t, 0, 0);
   x.fillStyle = '#1b1530';
   x.font = '700 20px Heebo, sans-serif';
@@ -400,4 +432,51 @@ export function makeProof(L, edits, cover = true, color = '#6850bd', overlayColo
   x.fillStyle = '#5d566b';
   x.fillText(`${edits.samePercent}% מהתמונה זהה למקור · הופק ב-${new Date().toLocaleDateString('he-IL')}`, P.width - 12, h + 52);
   return P.toDataURL('image/png');
+}
+
+function paintEditsOnSource(ctx, L, mask, cover, color, overlayColor, sourceToAligned) {
+  const inverse = invertHomography(sourceToAligned);
+  if (!inverse) return;
+
+  const sourceScale = L.W / widthOf(L.rawFake);
+  const sourceOffsetY = (L.H - heightOf(L.rawFake) * sourceScale) / 2;
+  const polygons = [];
+
+  for (let y = 0; y < L.gy; y++) {
+    for (let x = 0; x < L.gx; x++) {
+      if (!mask[y * L.gx + x]) continue;
+      const left = x * BS;
+      const top = y * BS;
+      const right = Math.min(L.W, left + BS);
+      const bottom = Math.min(L.H, top + BS);
+      const corners = [[left, top], [right, top], [right, bottom], [left, bottom]];
+      const polygon = corners.map(([px, py]) => projectPoint(inverse, px, py));
+      if (polygon.some((point) => !point)) continue;
+      polygons.push(polygon.map(([px, py]) => [px * sourceScale, py * sourceScale + sourceOffsetY]));
+    }
+  }
+
+  ctx.fillStyle = cover ? overlayColor : color;
+  ctx.globalAlpha = cover ? 1 : 0.28;
+  ctx.beginPath();
+  for (const polygon of polygons) {
+    ctx.moveTo(...polygon[0]);
+    for (let i = 1; i < polygon.length; i++) ctx.lineTo(...polygon[i]);
+    ctx.closePath();
+  }
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  for (const polygon of polygons) {
+    for (let i = 0; i < polygon.length; i++) {
+      const current = polygon[i];
+      const next = polygon[(i + 1) % polygon.length];
+      ctx.moveTo(...current);
+      ctx.lineTo(...next);
+    }
+  }
+  ctx.stroke();
 }
