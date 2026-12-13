@@ -68,7 +68,7 @@ export async function searchGallery(fake, files, onProgress = () => {}, topK = 5
     try {
       const image = await decode(files[i]);
       const e = await embed(image);
-      items.push({ image, name: files[i].name || `תמונה ${i + 1}`, similarity: dot(q, e) });
+      items.push({ file: files[i], image, name: files[i].name || `תמונה ${i + 1}`, similarity: dot(q, e) });
     } catch {
       // קובץ שלא נפתח מדלגים עליו
     }
@@ -79,5 +79,11 @@ export async function searchGallery(fake, files, onProgress = () => {}, topK = 5
   const candidates = items.slice(0, topK);
   for (const c of candidates) c.samePercent = findEdits(compare(c.image, fake)).samePercent;
   const best = candidates.reduce((a, b) => (b.samePercent > a.samePercent ? b : a), candidates[0]);
-  return { candidates, best, scanned: items.length, seconds: (performance.now() - t0) / 1000 };
+  return {
+    candidates,
+    best,
+    remainingFiles: items.slice(topK).map((item) => item.file),
+    scanned: items.length,
+    seconds: (performance.now() - t0) / 1000,
+  };
 }

@@ -345,21 +345,16 @@ export function findEdits(L, sensitivity = 40) {
   };
 }
 
-/** מצייר את האזורים שנערכו. cover=true מכסה אותם לגמרי (לתמונת ההוכחה). */
-export function paintEdits(ctx, L, mask, cover, color = '#d1235f') {
+/** מצייר את האזורים שנערכו. cover=true מכסה אותם בשכבת צבע אטומה. */
+export function paintEdits(ctx, L, mask, cover, color = '#6850bd', overlayColor = color) {
   const { gx, gy } = L;
   const on = (x, y) => x >= 0 && y >= 0 && x < gx && y < gy && mask[y * gx + x];
   for (let y = 0; y < gy; y++) {
     for (let x = 0; x < gx; x++) {
       if (!mask[y * gx + x]) continue;
-      ctx.fillStyle = color;
+      ctx.fillStyle = cover ? overlayColor : color;
       ctx.globalAlpha = cover ? 1 : 0.28;
       ctx.fillRect(x * BS, y * BS, BS, BS);
-      if (cover && (x + y) % 2 === 0) {
-        ctx.globalAlpha = 0.35;
-        ctx.fillStyle = '#fff';
-        ctx.fillRect(x * BS, y * BS, BS, BS);
-      }
       ctx.globalAlpha = 1;
     }
   }
@@ -380,8 +375,8 @@ export function paintEdits(ctx, L, mask, cover, color = '#d1235f') {
   ctx.stroke();
 }
 
-/** תמונת הוכחה: הזיוף (מכוסה) משמאל, המקור מימין, ושורת פרטים למטה. */
-export function makeProof(L, edits) {
+/** תמונת ההשוואה: הזיוף משמאל, המקור מימין, ושורת פרטים למטה. */
+export function makeProof(L, edits, cover = true, color = '#6850bd', overlayColor = color) {
   const { cA, cB, W: w, H: h } = L;
   const gap = 16;
   const cap = 64;
@@ -393,7 +388,7 @@ export function makeProof(L, edits) {
   const t = makeCanvas(w, h);
   const tx = t.getContext('2d');
   tx.drawImage(cB, 0, 0);
-  paintEdits(tx, L, edits.mask, true);
+  paintEdits(tx, L, edits.mask, cover, color, overlayColor);
   x.drawImage(t, 0, 0);
   x.fillStyle = '#1b1530';
   x.font = '700 20px Heebo, sans-serif';

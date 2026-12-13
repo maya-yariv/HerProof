@@ -1,42 +1,32 @@
-// תוצאת ההשוואה: אחוז זהות, הסבר, שתי התמונות ותמונת ההוכחה
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { compare, findEdits, paintEdits, makeProof } from '../lib/compare.js';
+// תוצאת ההשוואה: אחוז זהות, הסבר ותמונות מסומנות
+import { useEffect, useMemo, useState } from 'react';
+import { compare, findEdits, makeProof } from '../lib/compare.js';
 
-function verdict(edits) {
-  if (edits.changedPercent < 1) return ['לא נמצאו הבדלים משמעותיים', 'התמונות כמעט זהות. אם את בטוחה שנעשתה עריכה, נסי להעלות את הרגישות.'];
+function verdict(edits, isMale) {
+  if (edits.changedPercent < 1) return ['לא נמצאו הבדלים משמעותיים', `התמונות כמעט זהות. אם ${isMale ? 'אתה בטוח' : 'את בטוחה'} שנעשתה עריכה, ${isMale ? 'נסה' : 'נסי'} להעלות את הרגישות.`];
   if (edits.samePercent >= 60) return ['רוב התמונה זהה למקור, ורק חלק ממנה שונה', 'זה סימן חזק שהתמונה נוצרה מהתמונה המקורית ונערכה. האזורים שנערכו מסומנים.'];
   if (edits.samePercent >= 35) return ['יש הרבה הבדלים', 'ייתכן שהתמונה נערכה בהרבה מקומות, נחתכה או צולמה מחדש.'];
   return ['התמונות שונות מדי בשביל השוואה', 'ייתכן שזו לא התמונה שממנה נוצר הזיוף.'];
 }
 
-export default function Result({ original, fake }) {
+export default function Result({ original, fake, comparisonData, isMale }) {
   const [sensitivity, setSensitivity] = useState(40);
   const [cover, setCover] = useState(true);
   const [explanation, setExplanation] = useState('');
-  const L = useMemo(() => compare(original, fake), [original, fake]);
-  const edits = useMemo(() => findEdits(L, sensitivity), [L, sensitivity]);
-  const proof = useMemo(() => makeProof(L, edits), [L, edits]);
-  const refA = useRef(null);
-  const refB = useRef(null);
-
-  useEffect(() => {
-    for (const [ref, src, paint] of [[refA, L.cA, false], [refB, L.cB, true]]) {
-      const c = ref.current;
-      c.width = L.W;
-      c.height = L.H;
-      const ctx = c.getContext('2d');
-      ctx.drawImage(src, 0, 0);
-      if (paint) paintEdits(ctx, L, edits.mask, cover);
-    }
-  }, [L, edits, cover]);
-
+  const accentColor = isMale ? '#16745f' : '#6850bd';
+  const overlayColor = isMale ? '#a8d8ca' : '#c8bce9';
+  const L = useMemo(() => comparisonData?.comparison ?? compare(original, fake), [comparisonData, original, fake]);
+  const edits = useMemo(() => sensitivity === 40 && comparisonData?.edits
+    ? comparisonData.edits
+    : findEdits(L, sensitivity), [L, sensitivity, comparisonData]);
+  const proof = useMemo(() => makeProof(L, edits, cover, accentColor, overlayColor), [L, edits, cover, accentColor, overlayColor]);
   // הסבר מהשרת. נשלחים רק מספרים, אף פעם לא תמונה.
   useEffect(() => {
     const ctrl = new AbortController();
     fetch('/api/explain', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ samePercent: edits.samePercent, changedPercent: Math.round(edits.changedPercent) }),
+      body: JSON.stringify({ samePercent: edits.samePercent, changedPercent: Math.round(edits.changedPercent), isMale }),
       signal: ctrl.signal,
     })
       .then((r) => (r.ok ? r.json() : null))
@@ -45,7 +35,7 @@ export default function Result({ original, fake }) {
     return () => ctrl.abort();
   }, [edits.samePercent, edits.changedPercent]);
 
-  const [title, sub] = verdict(edits);
+  const [title, sub] = verdict(edits, isMale);
   return (
     <section className="band">
       <div className="verdict">
@@ -56,9 +46,11 @@ export default function Result({ original, fake }) {
           {explanation && <p className="explain">{explanation}</p>}
         </div>
       </div>
-      <div className="pair">
-        <figure><canvas ref={refA} /><figcaption>המקור</figcaption></figure>
-        <figure><canvas ref={refB} /><figcaption>התמונה שהופצה, אחרי יישור. אזורים שנערכו מסומנים.</figcaption></figure>
+      <div className="proof">
+        <h2>תוצאות ההשוואה</h2>
+        <p className="quiet">האזורים שנערכו מסומנים בצבע. אפשר לשנות את רגישות הזיהוי ואת אופן הצגת הסימון.</p>
+        <img src={proof} alt="תמונות ההשוואה עם האזורים שנערכו מסומנים" />
+        <a className="button" href={proof} download="herproof-comparison.png">הורדת תוצאות ההשוואה</a>
       </div>
       <div className="ctl">
         <label>
@@ -67,12 +59,6 @@ export default function Result({ original, fake }) {
           <span className="quiet">יותר</span>
         </label>
         <label><input type="checkbox" checked={cover} onChange={(e) => setCover(e.target.checked)} /> לכסות את האזורים שנערכו</label>
-      </div>
-      <div className="proof">
-        <h2>תמונת הוכחה</h2>
-        <p className="quiet">האזורים שנערכו מכוסים. נשארים גלויים רק החלקים שמוכיחים שהתמונה נוצרה מהמקור.</p>
-        <img src={proof} alt="תמונת הוכחה" />
-        <a className="button" href={proof} download="herproof.png">הורדת תמונת ההוכחה</a>
       </div>
     </section>
   );

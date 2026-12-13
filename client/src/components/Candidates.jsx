@@ -1,25 +1,23 @@
-// רשת המועמדות: 5 התמונות הכי דומות, עם דמיון AI ואחוז זהות
 import { thumbnail } from '../lib/image.js';
 
-export default function Candidates({ result, selected, onSelect }) {
-  const { candidates, best, scanned, seconds } = result;
+export default function Candidates({ result, isMale, onSelect, onNone, error }) {
+  const candidates = result?.candidates ?? [];
+
   return (
-    <section className="band">
-      <h2>התמונות הכי דומות</h2>
-      <p className="quiet">
-        נסרקו {scanned} תמונות ב-{seconds.toFixed(1)} שניות. המסגרת הצבעונית היא המקור הסביר. לחיצה על תמונה משווה אותה לזיוף.
-      </p>
+    <section className="screen-card">
+      <h1>{candidates.length === 5 ? '5 התמונות הכי קרובות שמצאנו' : `${candidates.length} תמונות שמצאנו`}</h1>
+      <p className="lead">{isMale ? 'בחר את התמונה הדומה ביותר' : 'בחרי את התמונה הדומה ביותר'}</p>
       <div className="cands">
-        {candidates.map((c) => (
-          <button key={c.name} className={`cand${c === selected ? ' best' : ''}`} onClick={() => onSelect(c)}>
-            <img src={c.thumb || (c.thumb = thumbnail(c.image))} alt="" />
-            <div className="k">
-              <span>דמיון AI <b>{Math.round(Math.max(0, c.similarity) * 100)}%</b></span>
-              <span>זהות <b>{c.samePercent}%</b></span>
-            </div>
-            {c === best && <span className="tag">המקור הסביר</span>}
+        {candidates.map((candidate) => (
+          <button className="cand" key={`${candidate.file?.webkitRelativePath || candidate.file?.name || candidate.name}-${candidate.file?.size}-${candidate.file?.lastModified}`} type="button" onClick={() => onSelect(candidate)}>
+            <img src={candidate.thumb || (candidate.thumb = thumbnail(candidate.image))} alt="" />
+            <span className="candidate-label">{candidate.name}</span>
           </button>
         ))}
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="actions">
+        <button className="button" type="button" onClick={onNone}>אף תמונה לא מתאימה</button>
       </div>
     </section>
   );
