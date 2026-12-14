@@ -16,7 +16,8 @@ function drawInto(im, w, h, sc, dx, dy) {
   const c = makeCanvas(w, h);
   const dw = w * sc;
   const dh = (dw * heightOf(im)) / widthOf(im);
-  c.getContext('2d').drawImage(im, (w - dw) / 2 + dx, (h - dh) / 2 + dy, dw, dh);
+    // willReadFrequently: this canvas is later read with getImageData
+  c.getContext('2d', { willReadFrequently: true }).drawImage(im, (w - dw) / 2 + dx, (h - dh) / 2 + dy, dw, dh);
   return c;
 }
 
@@ -25,14 +26,19 @@ function toNativeCanvas(im) {
   const w = widthOf(im);
   const h = heightOf(im);
   const c = makeCanvas(w, h);
-  c.getContext('2d').drawImage(im, 0, 0, w, h);
+    // willReadFrequently: OpenCV reads this canvas with getImageData
+  c.getContext('2d', { willReadFrequently: true }).drawImage(im, 0, 0, w, h);
   return c;
 }
 
 // Smart alignment using OpenCV.js: detects keypoints (ORB) and computes a perspective transform (Homography)
 function alignWithOpenCV(original, fake, W, H) {
   const cv = window.cv;
-  if (!cv || typeof cv.ORB !== 'function') return null;
+  if (!cv || typeof cv.ORB !== 'function') {
+    // TEMP: measurement log
+    console.log('[HerProof] bail: OpenCV not ready');
+    return null;
+  }
 
   const cOrig = drawInto(original, W, H, 1, 0, 0);
   const cFakeNative = toNativeCanvas(fake);
@@ -65,6 +71,8 @@ function alignWithOpenCV(original, fake, W, H) {
     orb.detectAndCompute(grayFake, emptyMask, kpFake, desFake);
 
     if (desOrig.empty() || desFake.empty() || kpOrig.size() < 10 || kpFake.size() < 10) {
+      // TEMP: measurement log
+      console.log('[HerProof] bail: too few keypoints, kpOrig:', kpOrig.size(), 'kpFake:', kpFake.size());
       return null;
     }
 
@@ -90,7 +98,11 @@ function alignWithOpenCV(original, fake, W, H) {
       pair.delete();
     }
 
-    if (goodSrc.length / 2 < 10) return null;
+    if (goodSrc.length / 2 < 10) {
+      // TEMP: measurement log
+      console.log('[HerProof] bail: too few good matches:', goodSrc.length / 2);
+      return null;
+    }
 
     // Step 3: Compute alignment matrix (Homography) while ignoring edited regions (RANSAC)
     srcPts = cv.matFromArray(goodSrc.length / 2, 1, cv.CV_32FC2, goodSrc);
@@ -98,12 +110,18 @@ function alignWithOpenCV(original, fake, W, H) {
     inlierMask = new cv.Mat();
     HMat = cv.findHomography(srcPts, dstPts, cv.RANSAC, 5.0, inlierMask);
 
-    if (HMat.empty()) return null;
+    if (HMat.empty()) {
+      // TEMP: measurement log
+      console.log('[HerProof] bail: empty homography, good matches:', goodSrc.length / 2);
+      return null;
+    }
 
     let inliers = 0;
     for (let i = 0; i < inlierMask.rows; i++) {
       if (inlierMask.data[i]) inliers++;
     }
+    // TEMP: measurement log, remove after calibrating MIN_INLIERS
+    console.log('[HerProof] good matches:', goodSrc.length / 2, 'inliers:', inliers);
     if (inliers < 8) return null;
 
     // Step 4: Warp the suspect image onto the original frame and generate a valid-region mask
@@ -116,11 +134,13 @@ function alignWithOpenCV(original, fake, W, H) {
     cv.warpPerspective(onesMask, warpedMask, HMat, dsize, cv.INTER_NEAREST, cv.BORDER_CONSTANT, new cv.Scalar(0));
 
     const cB = makeCanvas(W, H);
+        // Must be the first getContext call on cB (imshow calls it without options)
+    cB.getContext('2d', { willReadFrequently: true });
     cv.imshow(cB, warpedFake);
 
     const validPixels = new Uint8Array(warpedMask.data);
 
-    return { cA: cOrig, cB, validPixels };
+    return { cA: cOrig, cB, validPixels, inliers };
   } catch (err) {
     console.warn('OpenCV alignment fallback:', err);
     return null;
@@ -218,9 +238,10 @@ export function compare(original, fake) {
 
   // Try smart OpenCV alignment first; fall back to grid search if it fails
   const cvAligned = alignWithOpenCV(original, fake, W, H);
-  let cA, cB, validBlocks;
+  let cA, cB, validBlocks, match;
 
   if (cvAligned) {
+    match = { method: 'opencv', inliers: cvAligned.inliers };
     cA = cvAligned.cA;
     cB = cvAligned.cB;
     validBlocks = new Uint8Array(gx * gy);
@@ -240,6 +261,7 @@ export function compare(original, fake) {
       }
     }
   } else {
+    match = { method: 'fallback', inliers: 0 };
     const p = alignFallback(original, fake, H);
     cA = drawInto(original, W, H, 1, 0, 0);
     cB = drawInto(fake, W, H, p.sc, p.dx, p.dy);
@@ -270,7 +292,7 @@ export function compare(original, fake) {
       score[by * gx + bx] = s / n;
     }
   }
-  return { cA, cB, W, H, gx, gy, score, validBlocks };
+  return { cA, cB, W, H, gx, gy, score, validBlocks, match };
 }
 
 /** sensitivity: 10 (less sensitive) to 60 (more sensitive) */
