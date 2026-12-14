@@ -1,55 +1,56 @@
 # HerProof
 
-כלי לנערות שהופצה עליהן תמונה מזויפת (למשל עירום שנוצר ב-AI מתמונה רגילה שלהן).
-הכלי מוצא בגלריה שלהן את התמונה המקורית שממנה נוצר הזיוף, ומראה בדיוק מה נערך.
-האקתון BeSafe של QueenB, 23.12.2026. צוות של 4. האתר כולו בעברית (RTL).
+A tool for teenage girls whose fake image was spread (for example, an AI-generated nude made from a regular photo of them).
+It finds, in the girl's own gallery, the original photo the fake was made from, and shows exactly what was edited.
+QueenB BeSafe hackathon, 23.12.2026. Team of 4. The whole site is in Hebrew (RTL).
 
-## העיקרון שאסור לשבור
-**שום תמונה, ושום מידע שנגזר מתמונה (וקטורים, פיקסלים), לא יוצאים מהמכשיר.**
-כל העיבוד רץ בדפדפן. אסור להוסיף `fetch`, טופס, ספרייה או שירות חיצוני ששולח מידע כזה.
-אם משימה דורשת שליחה של מידע כזה, עוצרים ושואלים.
+## The rule that must never break
+**No image, and no data derived from an image (vectors, pixels), ever leaves the device.**
+All processing runs in the browser. Do not add `fetch`, forms, libraries or external services that send such data.
+If a task seems to require sending such data, stop and ask.
 
-## איך זה עובד
-1. הנערה בוחרת את התמונה שהופצה, ואחר כך הרבה תמונות מהגלריה.
-2. `lib/findOriginal.js`: מודל MobileNetV2 (ONNX, רץ בדפדפן) מוצא את 5 התמונות הדומות ביותר.
-3. `lib/compare.js`: יישור חכם עם OpenCV.js (ORB + RANSAC), ואם נכשל, יישור גיבוי. אחר כך השוואה בריבועים של 8x8 וסינון רעש.
-4. המועמדת עם אחוז הזהות הגבוה ביותר היא "המקור הסביר". הנערה יכולה לבחור אחרת.
-5. תמונת הוכחה שבה האזורים שנערכו מכוסים, והסבר מתוך `lib/messages.js`.
+## How it works
+1. The girl picks the image that was spread, then many photos from her gallery.
+2. `lib/findOriginal.js`: a MobileNetV2 model (ONNX, runs in the browser) finds the 5 most similar photos.
+3. `lib/compare.js`: smart alignment with OpenCV.js (ORB + RANSAC), with a fallback alignment if it fails. Then an 8x8 block comparison and noise filtering.
+4. The candidate with the highest identity percentage is the "likely original". The girl can pick a different one.
+5. A proof image with the edited areas covered, and an explanation from `lib/messages.js`.
 
-## החלטות שהתקבלו
-- **בלי LLM.** ההסברים לנערה כתובים מראש ב-`lib/messages.js`. אף פעם לא כותבים "התמונה אמיתית", רק "לא נמצאו הבדלים".
-- **השרת (`server/`) כרגע לא בשימוש.** ממתינות לתשובת המארגנות אם להשאיר אותו עם תפקיד שלא נוגע בתמונות (למשל ניהול תוכן), או למחוק.
-- **אתר בלבד** (לא אפליקציה). אם יש זמן, PWA.
-- **רק עברית.** בממשק כותבים "בחרי תמונה", לא "העלי".
-- **מסך פתיחה:** מסך אחד ("את לא לבד"), כפתור אחד, וקישור קטן לחברה שקיבלה תמונה של מישהי אחרת.
+## Decisions already made
+- **No LLM.** Explanations for the girl are pre-written in `lib/messages.js`. Never write "the image is real", only "no differences were found".
+- **The server (`server/`) is currently unused.** Waiting for the organizers' answer on whether to give it a role that never touches images (e.g. content management) or delete it.
+- **Web only** (no native app). PWA if there is time.
+- **Hebrew only.** In the UI say "בחרי תמונה" (choose), not "העלי" (upload).
+- **Opening screen:** one screen ("את לא לבד"), one button, and a small link for a friend who received someone else's image.
 
-## חוזים בין הקבצים (לא משנים בלי לתאם עם הצוות)
-- `compare(original, fake)` מחזירה אובייקט השוואה.
-- `findEdits(L, sensitivity)` מחזירה `{ mask, samePercent, changedPercent }`.
-- `searchGallery(fake, files, onProgress)` מחזירה `{ candidates, best, scanned, seconds }`.
-- `getMessage(edits)` מחזירה `{ title, body }`.
+## Contracts between files (do not change without telling the team)
+- `compare(original, fake)` returns a comparison object.
+- `findEdits(L, sensitivity)` returns `{ mask, samePercent, changedPercent }`.
+- `searchGallery(fake, files, onProgress)` returns `{ candidates, best, scanned, seconds }`.
+- `getMessage(edits)` returns `{ title, body }`.
 
-## בעלות על קבצים
-| קבצים | תפקיד |
+## File ownership
+| Files | Role |
 | --- | --- |
-| `lib/findOriginal.js`, `workers/` | חיפוש AI |
-| `lib/compare.js`, `lib/loadOpenCV.js` | השוואה |
-| `App.jsx`, `components/`, `App.css`, `index.html` | אתר ועיצוב |
-| `lib/messages.js`, `components/NextSteps.jsx` | תוכן |
+| `lib/findOriginal.js`, `workers/` | AI search |
+| `lib/compare.js`, `lib/loadOpenCV.js` | Comparison |
+| `App.jsx`, `components/`, `App.css`, `index.html` | Site and design |
+| `lib/messages.js`, `components/NextSteps.jsx` | Content |
 
-## הרצה
+## Running
 ```
 cd client
 npm install
 npm run dev     # http://localhost:5173
-npx vite build  # בדיקה שהכול נבנה
+npx vite build  # check that everything builds
 ```
 
-## בדיקות
-- אין עדיין בדיקות אוטומטיות. אחרי שינוי: `npx vite build` חייב לעבור, ובודקים ידנית זוג תמונות.
-- **אסור להשתמש בתמונות אינטימיות**, לא בבדיקות ולא בדמו.
+## Testing
+- No automated tests yet. After a change, `npx vite build` must pass, and test one image pair by hand.
+- **Never use intimate images**, not in tests and not in the demo.
 
-## עבודה
-- כל משימה בענף נפרד. ל-`main` נכנסים רק דרך Pull Request.
-- שינויים קטנים וממוקדים. לא משנים קבצים שלא קשורים למשימה.
-- `client/public/opencv.js` (11MB) ו-`client/public/model/` הם קבצים חיצוניים: לא קוראים ולא עורכים אותם.
+## Working
+- Every task on its own branch. Changes reach `main` only through a Pull Request.
+- Small, focused changes. Do not touch files unrelated to the task.
+- Code comments are written in English. User-facing text stays in Hebrew.
+- `client/public/opencv.js` (11MB) and `client/public/model/` are third-party files: do not read or edit them.
