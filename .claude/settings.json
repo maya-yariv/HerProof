@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./client/public/opencv.js)",
+      "Read(./client/public/model/**/*)",
+      "Read(./**/package-lock.json)"
+    ]
+  }
+}

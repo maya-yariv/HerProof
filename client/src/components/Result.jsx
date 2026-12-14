@@ -1,18 +1,11 @@
 // Comparison result: identity percentage, explanation, both images and the proof image
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { compare, findEdits, paintEdits, makeProof } from '../lib/compare.js';
-
-function verdict(edits) {
-  if (edits.changedPercent < 1) return ['לא נמצאו הבדלים משמעותיים', 'התמונות כמעט זהות. אם את בטוחה שנעשתה עריכה, נסי להעלות את הרגישות.'];
-  if (edits.samePercent >= 60) return ['רוב התמונה זהה למקור, ורק חלק ממנה שונה', 'זה סימן חזק שהתמונה נוצרה מהתמונה המקורית ונערכה. האזורים שנערכו מסומנים.'];
-  if (edits.samePercent >= 35) return ['יש הרבה הבדלים', 'ייתכן שהתמונה נערכה בהרבה מקומות, נחתכה או צולמה מחדש.'];
-  return ['התמונות שונות מדי בשביל השוואה', 'ייתכן שזו לא התמונה שממנה נוצר הזיוף.'];
-}
+import { getMessage } from '../lib/messages.js';
 
 export default function Result({ original, fake }) {
   const [sensitivity, setSensitivity] = useState(40);
   const [cover, setCover] = useState(true);
-  const [explanation, setExplanation] = useState('');
   const L = useMemo(() => compare(original, fake), [original, fake]);
   const edits = useMemo(() => findEdits(L, sensitivity), [L, sensitivity]);
   const proof = useMemo(() => makeProof(L, edits), [L, edits]);
@@ -30,30 +23,14 @@ export default function Result({ original, fake }) {
     }
   }, [L, edits, cover]);
 
-  // Explanation from the server. Only numbers are sent, never an image.
-  useEffect(() => {
-    const ctrl = new AbortController();
-    fetch('/api/explain', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ samePercent: edits.samePercent, changedPercent: Math.round(edits.changedPercent) }),
-      signal: ctrl.signal,
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => setExplanation(j?.text || ''))
-      .catch(() => {});
-    return () => ctrl.abort();
-  }, [edits.samePercent, edits.changedPercent]);
-
-  const [title, sub] = verdict(edits);
+  const { title, body } = getMessage(edits);
   return (
     <section className="band">
       <div className="verdict">
         <div className="big">{edits.samePercent}%<small>מהתמונה זהה למקור</small></div>
         <div>
           <p className="vt">{title}</p>
-          <p className="quiet">{sub}</p>
-          {explanation && <p className="explain">{explanation}</p>}
+          <p className="quiet">{body}</p>
         </div>
       </div>
       <div className="pair">
