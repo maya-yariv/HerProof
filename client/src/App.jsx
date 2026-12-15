@@ -5,6 +5,11 @@ import Result from './components/Result.jsx';
 import NextSteps from './components/NextSteps.jsx';
 import { decode, thumbnail } from './lib/image.js';
 import { loadModel, searchGallery } from './lib/findOriginal.js';
+import { loadOpenCV } from './lib/compare.js';
+
+// Waits for OpenCV before comparing. If it fails, compare() uses the fallback alignment.
+const cvReady = () =>
+  loadOpenCV().catch((e) => console.warn('OpenCV not ready, using fallback alignment:', e.message));
 
 export default function App() {
   const [fake, setFake] = useState(null);
@@ -15,7 +20,8 @@ export default function App() {
   const [message, setMessage] = useState('');
 
   useEffect(() => {
-    loadModel()
+        // "Ready" only when both the AI model and OpenCV are loaded
+    Promise.all([loadModel(), loadOpenCV()])
       .then(() => setModelStatus('מוכן'))
       .catch((e) => setModelStatus(`לא נטען (${e.message})`));
   }, []);
@@ -30,6 +36,7 @@ export default function App() {
 
   const onGallery = async (files) => {
     if (!fake) return setMessage('קודם העלי את התמונה שהופצה (שלב 1).');
+    await cvReady();
     setMessage('');
     setSearch(null);
     setProgress({ done: 0, total: files.length });
@@ -46,6 +53,7 @@ export default function App() {
 
   const onOriginal = async ([file]) => {
     if (!fake) return setMessage('קודם העלי את התמונה שהופצה (שלב 1).');
+    await cvReady();
     const im = await decode(file);
     setSearch(null);
     setOriginal({ image: im, preview: thumbnail(im, 400) });

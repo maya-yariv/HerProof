@@ -10,6 +10,26 @@ import { makeCanvas, widthOf, heightOf } from './image.js';
 const W = 640; // Working width
 const BS = 8; // Block size
 
+let cvPromise = null;
+
+// Resolves when OpenCV.js (loaded with <script async> in index.html) is ready.
+// Rejects after timeoutMs so the app can continue with the fallback alignment.
+export function loadOpenCV(timeoutMs = 90000) {
+  if (!cvPromise) {
+    cvPromise = new Promise((resolve, reject) => {
+      const t0 = performance.now();
+      const check = () => {
+                // Resolve without a value: cv has a .then() method, so resolving with it loops forever
+        if (window.cv && typeof window.cv.ORB === 'function') return resolve();
+        if (performance.now() - t0 > timeoutMs) return reject(new Error('OpenCV did not load in time'));
+        setTimeout(check, 100);
+      };
+      check();
+    });
+  }
+  return cvPromise;
+}
+
 // Draws an image onto a w x h canvas while preserving its original aspect ratio
 // (important for screenshots, which often have a different aspect ratio than the original)
 function drawInto(im, w, h, sc, dx, dy) {
@@ -130,7 +150,8 @@ function alignWithOpenCV(original, fake, W, H) {
     // Step 4: Warp the suspect image onto the original frame and generate a valid-region mask
     warpedFake = new cv.Mat();
     const dsize = new cv.Size(W, H);
-    cv.warpPerspective(matFake, warpedFake, HMat, dsize, cv.INTER_LINEAR, cv.BORDER_CONSTANT, new cv.Scalar(0, 0, 0, 255));
+        // Light gray (not black) where the suspect image doesn't reach, so it doesn't look like something was blacked out
+    cv.warpPerspective(matFake, warpedFake, HMat, dsize, cv.INTER_LINEAR, cv.BORDER_CONSTANT, new cv.Scalar(225, 225, 225, 255));
 
     onesMask = cv.Mat.ones(matFake.rows, matFake.cols, cv.CV_8UC1);
     warpedMask = new cv.Mat();
@@ -278,6 +299,13 @@ export function compare(original, fake) {
     }
   }
 
+    // Share of the original covered by the suspect image after alignment (0..1).
+  // A small overlap means the comparison is based on a small piece and is weak evidence.
+  let nValid = 0;
+  for (let i = 0; i < validBlocks.length; i++) nValid += validBlocks[i];
+  const coverage = nValid / validBlocks.length;
+  // TEMP: measurement log, remove after calibrating MIN_COVERAGE
+  console.log('[HerProof] coverage:', coverage.toFixed(2), 'method:', match.method);
   const a = blur(cA.getContext('2d').getImageData(0, 0, W, H).data, W, H);
   const b = blur(cB.getContext('2d').getImageData(0, 0, W, H).data, W, H);
   const score = new Float32Array(gx * gy);
@@ -295,7 +323,7 @@ export function compare(original, fake) {
       score[by * gx + bx] = s / n;
     }
   }
-  return { cA, cB, W, H, gx, gy, score, validBlocks, match };
+    return { cA, cB, W, H, gx, gy, score, validBlocks, match, coverage };
 }
 
 /** sensitivity: 10 (less sensitive) to 60 (more sensitive) */
