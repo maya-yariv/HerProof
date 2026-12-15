@@ -21,12 +21,15 @@ function drawInto(im, w, h, sc, dx, dy) {
   return c;
 }
 
-// Draws an image onto a canvas at its native dimensions (used by OpenCV before alignment)
-function toNativeCanvas(im) {
-  const w = widthOf(im);
-  const h = heightOf(im);
+  
+// Draws an image onto a canvas for OpenCV, downscaled so its longest side is at most maxSide.
+// Phone photos can be 4000px+, which makes ORB slow. Never upscales (that would only add blur).
+function toNativeCanvas(im, maxSide = 1000) {
+  const s = Math.min(1, maxSide / Math.max(widthOf(im), heightOf(im)));
+  const w = Math.round(widthOf(im) * s);
+  const h = Math.round(heightOf(im) * s);
   const c = makeCanvas(w, h);
-    // willReadFrequently: OpenCV reads this canvas with getImageData
+  // willReadFrequently: OpenCV reads this canvas with getImageData
   c.getContext('2d', { willReadFrequently: true }).drawImage(im, 0, 0, w, h);
   return c;
 }
