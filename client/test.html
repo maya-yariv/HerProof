@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HerProof — מעבדת בדיקות וכיול אלגוריתם</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet" />
+    <script async src="/opencv.js"></script>
+    <style>
+      :root {
+        --bg: #f7f5fb;
+        --card: #ffffff;
+        --ink: #1b1530;
+        --muted: #5d566b;
+        --primary: #5b2be0;
+        --primary-soft: #ede7fc;
+        --ok: #137333;
+        --ok-bg: #e6f4ea;
+        --fail: #b31412;
+        --fail-bg: #fce8e6;
+        --border: #e3ddf0;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: 'Heebo', sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        line-height: 1.5;
+      }
+      main {
+        max-width: 1220px;
+        margin: 0 auto;
+        padding: 28px 20px 60px;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 20px;
+      }
+      h1 { margin: 0; font-size: 1.65rem; }
+      .sub { margin: 4px 0 0; color: var(--muted); font-size: 0.95rem; }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 14px;
+        border-radius: 999px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        font-size: 0.88rem;
+        font-weight: 500;
+      }
+      .dot { width: 9px; height: 9px; border-radius: 50%; background: #d97706; }
+      .dot.ready { background: var(--ok); }
+      .dot.err { background: var(--fail); }
+
+      .panel {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 18px 20px;
+        margin-bottom: 18px;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+      }
+      button, .file-btn {
+        appearance: none;
+        border: 1px solid var(--primary);
+        background: var(--primary);
+        color: #fff;
+        font-family: inherit;
+        font-size: 0.92rem;
+        font-weight: 700;
+        padding: 10px 16px;
+        border-radius: 10px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+      button.secondary {
+        background: #fff;
+        color: var(--primary);
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      input[type="file"] { display: none; }
+
+      .calibration {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 18px;
+        align-items: center;
+        margin-top: 14px;
+        padding-top: 14px;
+        border-top: 1px solid var(--border);
+        font-size: 0.9rem;
+      }
+      .calibration label {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 500;
+      }
+      .calibration input[type="number"] {
+        width: 74px;
+        padding: 5px 8px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        font-family: inherit;
+        font-size: 0.92rem;
+        direction: ltr;
+      }
+
+      .kpis {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+      .kpi {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 14px 16px;
+      }
+      .kpi .label { color: var(--muted); font-size: 0.84rem; }
+      .kpi .val { font-size: 1.55rem; font-weight: 800; margin-top: 2px; direction: ltr; text-align: right; }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.88rem;
+      }
+      th, td {
+        padding: 9px 10px;
+        border-bottom: 1px solid var(--border);
+        text-align: right;
+        vertical-align: middle;
+      }
+      th {
+        background: #faf8fe;
+        color: var(--muted);
+        font-weight: 700;
+        position: sticky;
+        top: 0;
+      }
+      .ltr { direction: ltr; text-align: left; font-variant-numeric: tabular-nums; }
+      .pill-status {
+        display: inline-block;
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: 0.78rem;
+      }
+      .pass { background: var(--ok-bg); color: var(--ok); }
+      .fail { background: var(--fail-bg); color: var(--fail); }
+      .neutral { background: var(--primary-soft); color: var(--primary); }
+      .progress-wrap {
+        margin-top: 12px;
+        height: 8px;
+        background: var(--primary-soft);
+        border-radius: 999px;
+        overflow: hidden;
+        display: none;
+      }
+      .progress-wrap i {
+        display: block;
+        height: 100%;
+        width: 0%;
+        background: var(--primary);
+        transition: width 0.15s ease;
+      }
+      #statusLine { margin: 10px 0 0; font-size: 0.9rem; color: var(--muted); }
+      h2 { margin: 0 0 12px; font-size: 1.12rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>HerProof — הרצת סט בדיקות וכיול ספים</h1>
+          <p class="sub">טעינה מקומית בלבד מתוך תיקיית הבדיקות (ללא שליחה לשרת).</p>
+        </div>
+        <div class="badge">
+          <span id="cvDot" class="dot"></span>
+          <span id="cvStatus">מאתחל OpenCV.js...</span>
+        </div>
+      </header>
+
+      <section class="panel">
+        <div class="controls">
+          <label class="file-btn" for="folderInput">
+            1. בחרי תיקיית בדיקות (כולל manifest.json)
+          </label>
+          <input id="folderInput" type="file" webkitdirectory multiple />
+
+          <button id="runPairsBtn" disabled>2. הריצי את כל הזוגות (compare + assessMatch)</button>
+          <button id="runGalleryBtn" class="secondary" disabled>3. בדיקת אחזור בגלריה (Top-K)</button>
+          <button id="exportJsonBtn" class="secondary" disabled>ייצוא JSON</button>
+          <button id="exportCsvBtn" class="secondary" disabled>ייצוא CSV</button>
+        </div>
+
+        <div class="calibration">
+          <strong>כיול ספים חי (מחשב מחדש בלי להריץ OpenCV שוב):</strong>
+          <label>
+            MIN_INLIERS:
+            <input id="inliersInput" type="number" min="1" max="500" step="1" value="30" />
+          </label>
+          <label>
+            MIN_COVERAGE:
+            <input id="coverageInput" type="number" min="0.01" max="1" step="0.05" value="0.20" />
+          </label>
+          <label>
+            Fallback same%:
+            <input id="fallbackInput" type="number" min="1" max="100" step="5" value="60" />
+          </label>
+          <button id="resetThresholdsBtn" class="secondary" style="padding: 6px 12px; font-size: 0.84rem;">
+            איפוס לברירת המחדל בקוד
+          </button>
+        </div>
+
+        <div id="progressWrap" class="progress-wrap"><i id="progressBar"></i></div>
+        <p id="statusLine">ממתין לבחירת תיקיית התמונות...</p>
+      </section>
+
+      <section id="kpiSection" class="kpis" style="display: none;">
+        <div class="kpi"><div class="label">דיוק כולל (Accuracy)</div><div class="val" id="kpiAcc">-</div></div>
+        <div class="kpi"><div class="label">Precision (דיוק זיהוי מקור)</div><div class="val" id="kpiPrec">-</div></div>
+        <div class="kpi"><div class="label">Recall (כיסוי מקורות אמיתיים)</div><div class="val" id="kpiRec">-</div></div>
+        <div class="kpi"><div class="label">False Positives / Negatives</div><div class="val" id="kpiErrors">-</div></div>
+        <div class="kpi"><div class="label">זמן ממוצע לזוג</div><div class="val" id="kpiTime">-</div></div>
+      </section>
+
+      <section id="categorySection" class="panel" style="display: none;">
+        <h2>סיכום לפי קטגוריות (A–E)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>קבוצה</th>
+              <th>קטגוריה</th>
+              <th>הצלחה</th>
+              <th class="ltr">Mean Inliers</th>
+              <th class="ltr">Mean Coverage</th>
+              <th class="ltr">Mean Same%</th>
+              <th class="ltr">Mean Time</th>
+            </tr>
+          </thead>
+          <tbody id="categoryBody"></tbody>
+        </table>
+      </section>
+
+      <section id="gallerySection" class="panel" style="display: none;">
+        <h2>תוצאות בדיקת חיפוש בגלריה (Stage 1 + Stage 2 על 19 מקורות)</h2>
+        <p id="gallerySummary" class="sub" style="margin-bottom: 12px;"></p>
+        <table>
+          <thead>
+            <tr>
+              <th>מזהה</th>
+              <th>קבוצה</th>
+              <th>מקור צפוי</th>
+              <th>מקור שנבחר (Best)</th>
+              <th class="ltr">Top-1</th>
+              <th class="ltr">Top-5</th>
+              <th class="ltr">Similarity</th>
+              <th class="ltr">Same%</th>
+              <th class="ltr">Time</th>
+            </tr>
+          </thead>
+          <tbody id="galleryBody"></tbody>
+        </table>
+      </section>
+
+      <section id="resultsSection" class="panel" style="display: none;">
+        <h2>פירוט תוצאות לכל זוג</h2>
+        <div style="overflow-x: auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>מזהה</th>
+                <th>קבוצה</th>
+                <th>תיאור</th>
+                <th class="ltr">Method</th>
+                <th class="ltr">Inliers</th>
+                <th class="ltr">Coverage</th>
+                <th class="ltr">Same%</th>
+                <th>צפוי</th>
+                <th>הכרעת מערכת</th>
+                <th>סטטוס</th>
+                <th class="ltr">זמן (ms)</th>
+              </tr>
+            </thead>
+            <tbody id="resultsBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <script type="module">
+      import { decode } from './src/lib/image.js';
+      import { loadOpenCV, compare, assessMatch } from './src/lib/compare.js';
+      import { searchGallery } from './src/lib/findOriginal.js';
+
+      const cvDot = document.getElementById('cvDot');
+      const cvStatus = document.getElementById('cvStatus');
+      const folderInput = document.getElementById('folderInput');
+      const runPairsBtn = document.getElementById('runPairsBtn');
+      const runGalleryBtn = document.getElementById('runGalleryBtn');
+      const exportJsonBtn = document.getElementById('exportJsonBtn');
+      const exportCsvBtn = document.getElementById('exportCsvBtn');
+      const statusLine = document.getElementById('statusLine');
+      const progressWrap = document.getElementById('progressWrap');
+      const progressBar = document.getElementById('progressBar');
+
+      const inliersInput = document.getElementById('inliersInput');
+      const coverageInput = document.getElementById('coverageInput');
+      const fallbackInput = document.getElementById('fallbackInput');
+      const resetThresholdsBtn = document.getElementById('resetThresholdsBtn');
+
+      let loadedManifest = null;
+      let fileByRelPath = new Map();
+      let fileByName = new Map();
+      let rawMeasurements = [];
+      let galleryMeasurements = [];
+
+      // 1. Initialize OpenCV
+      loadOpenCV()
+        .then(() => {
+          cvDot.classList.add('ready');
+          cvStatus.textContent = 'OpenCV.js מוכן';
+        })
+        .catch((err) => {
+          cvDot.classList.add('err');
+          cvStatus.textContent = `OpenCV לא נטען (${err.message})`;
+        });
+
+      function normalizePath(p) {
+        return p.replace(/\\/g, '/').replace(/^\/+/, '');
+      }
+
+      function resolveFile(relPath) {
+        const clean = normalizePath(relPath);
+        if (fileByRelPath.has(clean)) return fileByRelPath.get(clean);
+        const base = clean.split('/').pop();
+        return fileByName.get(base) || null;
+      }
+
+      // 2. Load folder + manifest.json
+      folderInput.addEventListener('change', async (e) => {
+        const files = Array.from(e.target.files || []);
+        if (!files.length) return;
+
+        fileByRelPath.clear();
+        fileByName.clear();
+        let manifestFile = null;
+
+        for (const f of files) {
+          const fullRel = normalizePath(f.webkitRelativePath || f.name);
+          const parts = fullRel.split('/');
+          const withoutRoot = parts.length > 1 ? parts.slice(1).join('/') : fullRel;
+          fileByRelPath.set(withoutRoot, f);
+          fileByRelPath.set(fullRel, f);
+          fileByName.set(f.name, f);
+          if (f.name.toLowerCase() === 'manifest.json') {
+            manifestFile = f;
+          }
+        }
+
+        if (!manifestFile) {
+          statusLine.textContent = 'לא נמצא manifest.json בתיקייה שנבחרה. ודאי ש-manifest.json נמצא בתיקייה הראשית לצד תיקיות A–E.';
+          runPairsBtn.disabled = true;
+          runGalleryBtn.disabled = true;
+          return;
+        }
+
+        try {
+          loadedManifest = JSON.parse(await manifestFile.text());
+          const missing = [];
+          for (const t of loadedManifest.tests) {
+            if (!resolveFile(t.originalPath)) missing.push(t.originalPath);
+            if (!resolveFile(t.fakePath)) missing.push(t.fakePath);
+          }
+
+          if (missing.length) {
+            statusLine.textContent = `נטען manifest עם ${loadedManifest.tests.length} זוגות, אך חסרים ${missing.length} קבצים (לדוגמה: ${missing[0]}).`;
+          } else {
+            statusLine.textContent = `נטענו בהצלחה ${loadedManifest.tests.length} זוגות (38 קבצים) מתוך manifest.json. לחצי על "הריצי את כל הזוגות".`;
+          }
+          runPairsBtn.disabled = false;
+          runGalleryBtn.disabled = false;
+        } catch (err) {
+          statusLine.textContent = `שגיאה בקריאת manifest.json: ${err.message}`;
+        }
+      });
+
+      function decideWithThresholds(m) {
+        const minInliers = Number(inliersInput.value) || 30;
+        const minCoverage = Number(coverageInput.value) || 0.2;
+        const minFallbackSame = Number(fallbackInput.value) || 60;
+        if (m.method === 'opencv') {
+          return m.inliers >= minInliers && m.coverage >= minCoverage;
+        }
+        return m.samePercent >= minFallbackSame;
+      }
+
+      function renderAllTables() {
+        if (!rawMeasurements.length) return;
+
+        let tp = 0, tn = 0, fp = 0, fn = 0, totalTime = 0;
+        const byGroup = new Map();
+
+        const tbody = document.getElementById('resultsBody');
+        tbody.innerHTML = '';
+
+        for (const m of rawMeasurements) {
+          const predicted = decideWithThresholds(m);
+          const passed = predicted === m.expectedMatch;
+
+          if (m.expectedMatch && predicted) tp++;
+          else if (!m.expectedMatch && !predicted) tn++;
+          else if (!m.expectedMatch && predicted) fp++;
+          else fn++;
+          totalTime += m.timeMs;
+
+          if (!byGroup.has(m.group)) {
+            byGroup.set(m.group, {
+              group: m.group,
+              category: m.category,
+              total: 0,
+              passed: 0,
+              inliersSum: 0,
+              coverageSum: 0,
+              sameSum: 0,
+              timeSum: 0,
+            });
+          }
+          const g = byGroup.get(m.group);
+          g.total++;
+          if (passed) g.passed++;
+          g.inliersSum += m.inliers;
+          g.coverageSum += m.coverage;
+          g.sameSum += m.samePercent;
+          g.timeSum += m.timeMs;
+
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td><strong>${m.id}</strong></td>
+            <td>${m.group}</td>
+            <td>${m.description}</td>
+            <td class="ltr"><span class="pill-status neutral">${m.method}</span></td>
+            <td class="ltr"><strong>${m.inliers}</strong></td>
+            <td class="ltr">${(m.coverage * 100).toFixed(1)}%</td>
+            <td class="ltr">${m.samePercent}%</td>
+            <td>${m.expectedMatch ? 'מקור' : 'לא מקור'}</td>
+            <td>${predicted ? 'מקור' : 'לא מקור'}</td>
+            <td><span class="pill-status ${passed ? 'pass' : 'fail'}">${passed ? 'PASS' : 'FAIL'}</span></td>
+            <td class="ltr">${m.timeMs.toFixed(0)}</td>
+          `;
+          tbody.appendChild(tr);
+        }
+
+        const total = rawMeasurements.length;
+        const acc = ((tp + tn) / total) * 100;
+        const prec = tp + fp > 0 ? (tp / (tp + fp)) * 100 : 100;
+        const rec = tp + fn > 0 ? (tp / (tp + fn)) * 100 : 100;
+
+        document.getElementById('kpiAcc').textContent = `${acc.toFixed(1)}% (${tp + tn}/${total})`;
+        document.getElementById('kpiPrec').textContent = `${prec.toFixed(1)}%`;
+        document.getElementById('kpiRec').textContent = `${rec.toFixed(1)}%`;
+        document.getElementById('kpiErrors').textContent = `FP: ${fp} | FN: ${fn}`;
+        document.getElementById('kpiTime').textContent = `${(totalTime / total).toFixed(0)} ms`;
+
+        const catBody = document.getElementById('categoryBody');
+        catBody.innerHTML = '';
+        for (const g of byGroup.values()) {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td><strong>${g.group}</strong></td>
+            <td>${g.category}</td>
+            <td><span class="pill-status ${g.passed === g.total ? 'pass' : 'fail'}">${g.passed}/${g.total}</span></td>
+            <td class="ltr">${(g.inliersSum / g.total).toFixed(1)}</td>
+            <td class="ltr">${((g.coverageSum / g.total) * 100).toFixed(1)}%</td>
+            <td class="ltr">${(g.sameSum / g.total).toFixed(1)}%</td>
+            <td class="ltr">${(g.timeSum / g.total).toFixed(0)} ms</td>
+          `;
+          catBody.appendChild(tr);
+        }
+
+        document.getElementById('kpiSection').style.display = 'grid';
+        document.getElementById('categorySection').style.display = 'block';
+        document.getElementById('resultsSection').style.display = 'block';
+      }
+
+      // 3. Run all 19 pairs
+      runPairsBtn.addEventListener('click', async () => {
+        if (!loadedManifest) return;
+        runPairsBtn.disabled = true;
+        runGalleryBtn.disabled = true;
+        progressWrap.style.display = 'block';
+        progressBar.style.width = '0%';
+        rawMeasurements = [];
+
+        statusLine.textContent = 'ממתין לסיום טעינת OpenCV...';
+        await loadOpenCV().catch(() => {});
+
+        const tests = loadedManifest.tests;
+        for (let i = 0; i < tests.length; i++) {
+          const t = tests[i];
+          statusLine.textContent = `מריץ זוג ${i + 1} מתוך ${tests.length}: ${t.id} (${t.description})...`;
+          progressBar.style.width = `${((i + 1) / tests.length) * 100}%`;
+
+          const fOrig = resolveFile(t.originalPath);
+          const fFake = resolveFile(t.fakePath);
+          if (!fOrig || !fFake) continue;
+
+          const imOrig = await decode(fOrig);
+          const imFake = await decode(fFake);
+
+          const t0 = performance.now();
+          const L = compare(imOrig, imFake);
+          const assessment = assessMatch(L);
+          const elapsed = performance.now() - t0;
+
+          rawMeasurements.push({
+            id: t.id,
+            group: t.group,
+            category: t.category,
+            description: t.description,
+            expectedMatch: t.expectedMatch,
+            expectedType: t.expectedType,
+            method: L.match.method,
+            inliers: assessment.inliers,
+            coverage: Number(assessment.coverage.toFixed(4)),
+            samePercent: assessment.samePercent,
+            changedPercent: Number(assessment.changedPercent.toFixed(2)),
+            defaultIsSource: assessment.isSource,
+            timeMs: Number(elapsed.toFixed(1)),
+          });
+
+          await new Promise((r) => setTimeout(r, 0));
+        }
+
+        renderAllTables();
+        statusLine.textContent = `הריצה הושלמה על ${rawMeasurements.length} זוגות. אפשר לשנות את הספים למעלה כדי לבדוק השפעה בזמן אמת.`;
+        runPairsBtn.disabled = false;
+        runGalleryBtn.disabled = false;
+        exportJsonBtn.disabled = false;
+        exportCsvBtn.disabled = false;
+      });
+
+      // 4. Optional end-to-end gallery search benchmark (19 originals as gallery)
+      runGalleryBtn.addEventListener('click', async () => {
+        if (!loadedManifest) return;
+        runPairsBtn.disabled = true;
+        runGalleryBtn.disabled = true;
+        progressWrap.style.display = 'block';
+        progressBar.style.width = '0%';
+        galleryMeasurements = [];
+
+        await loadOpenCV().catch(() => {});
+
+        const galleryFiles = loadedManifest.tests
+          .map((t) => resolveFile(t.originalPath))
+          .filter(Boolean);
+
+        const positiveTests = loadedManifest.tests.filter((t) => t.expectedMatch);
+        const galleryBody = document.getElementById('galleryBody');
+        galleryBody.innerHTML = '';
+        document.getElementById('gallerySection').style.display = 'block';
+
+        let top1Hits = 0;
+        let top5Hits = 0;
+
+        for (let i = 0; i < positiveTests.length; i++) {
+          const t = positiveTests[i];
+          statusLine.textContent = `חיפוש בגלריה (${i + 1}/${positiveTests.length}): ${t.id}...`;
+          progressBar.style.width = `${((i + 1) / positiveTests.length) * 100}%`;
+
+          const fOrig = resolveFile(t.originalPath);
+          const fFake = resolveFile(t.fakePath);
+          if (!fOrig || !fFake) continue;
+
+          const imFake = await decode(fFake);
+          const res = await searchGallery(imFake, galleryFiles, () => {}, 5);
+
+          const expectedName = fOrig.name;
+          const bestName = res.best?.name || '-';
+          const inTop1 = bestName === expectedName;
+          const inTop5 = res.candidates.some((c) => c.name === expectedName);
+          if (inTop1) top1Hits++;
+          if (inTop5) top5Hits++;
+
+          const row = {
+            id: t.id,
+            group: t.group,
+            expectedName,
+            bestName,
+            inTop1,
+            inTop5,
+            similarity: Number((res.best?.similarity || 0).toFixed(4)),
+            samePercent: res.best?.samePercent ?? 0,
+            seconds: Number(res.seconds.toFixed(2)),
+          };
+          galleryMeasurements.push(row);
+
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td><strong>${row.id}</strong></td>
+            <td>${row.group}</td>
+            <td class="ltr">${row.expectedName}</td>
+            <td class="ltr">${row.bestName}</td>
+            <td class="ltr"><span class="pill-status ${row.inTop1 ? 'pass' : 'fail'}">${row.inTop1 ? 'YES' : 'NO'}</span></td>
+            <td class="ltr"><span class="pill-status ${row.inTop5 ? 'pass' : 'fail'}">${row.inTop5 ? 'YES' : 'NO'}</span></td>
+            <td class="ltr">${row.similarity}</td>
+            <td class="ltr">${row.samePercent}%</td>
+            <td class="ltr">${row.seconds}s</td>
+          `;
+          galleryBody.appendChild(tr);
+        }
+
+        document.getElementById('gallerySummary').textContent =
+          `Top-1 Accuracy: ${top1Hits}/${positiveTests.length} (${((100 * top1Hits) / positiveTests.length).toFixed(1)}%) | Top-5 Recall: ${top5Hits}/${positiveTests.length} (${((100 * top5Hits) / positiveTests.length).toFixed(1)}%)`;
+        statusLine.textContent = 'בדיקת החיפוש בגלריה הושלמה.';
+        runPairsBtn.disabled = false;
+        runGalleryBtn.disabled = false;
+        exportJsonBtn.disabled = false;
+      });
+
+      [inliersInput, coverageInput, fallbackInput].forEach((inp) => {
+        inp.addEventListener('input', renderAllTables);
+      });
+
+      resetThresholdsBtn.addEventListener('click', () => {
+        inliersInput.value = 30;
+        coverageInput.value = 0.2;
+        fallbackInput.value = 60;
+        renderAllTables();
+      });
+
+      function downloadBlob(content, filename, type) {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([content], { type }));
+        a.download = filename;
+        a.click();
+      }
+
+      exportJsonBtn.addEventListener('click', () => {
+        const payload = {
+          exportedAt: new Date().toISOString(),
+          thresholds: {
+            minInliers: Number(inliersInput.value),
+            minCoverage: Number(coverageInput.value),
+            minFallbackSamePercent: Number(fallbackInput.value),
+          },
+          pairResults: rawMeasurements.map((m) => ({
+            ...m,
+            predictedMatch: decideWithThresholds(m),
+            passed: decideWithThresholds(m) === m.expectedMatch,
+          })),
+          galleryResults: galleryMeasurements,
+        };
+        downloadBlob(JSON.stringify(payload, null, 2), 'herproof-benchmark-results.json', 'application/json');
+      });
+
+      exportCsvBtn.addEventListener('click', () => {
+        const headers = ['id', 'group', 'category', 'method', 'inliers', 'coverage', 'samePercent', 'expectedMatch', 'predictedMatch', 'passed', 'timeMs'];
+        const lines = [headers.join(',')];
+        for (const m of rawMeasurements) {
+          const pred = decideWithThresholds(m);
+          const passed = pred === m.expectedMatch;
+          lines.push([
+            m.id,
+            m.group,
+            `"${m.category}"`,
+            m.method,
+            m.inliers,
+            m.coverage,
+            m.samePercent,
+            m.expectedMatch,
+            pred,
+            passed,
+            m.timeMs,
+          ].join(','));
+        }
+        downloadBlob(lines.join('\n'), 'herproof-benchmark-results.csv', 'text/csv;charset=utf-8');
+      });
+    </script>
+  </body>
+</html>
