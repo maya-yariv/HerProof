@@ -10,29 +10,58 @@ import { makeCanvas, widthOf, heightOf } from './image.js';
 const W = 640; // Working width
 const BS = 8; // Block size
 
+let cvPromise = null;
+
+// Resolves when OpenCV.js (loaded with <script async> in index.html) is ready.
+// Rejects after timeoutMs so the app can continue with the fallback alignment.
+export function loadOpenCV(timeoutMs = 90000) {
+  if (!cvPromise) {
+    cvPromise = new Promise((resolve, reject) => {
+      const t0 = performance.now();
+      const check = () => {
+                // Resolve without a value: cv has a .then() method, so resolving with it loops forever
+        if (window.cv && typeof window.cv.ORB === 'function') return resolve();
+        if (performance.now() - t0 > timeoutMs) return reject(new Error('OpenCV did not load in time'));
+        setTimeout(check, 100);
+      };
+      check();
+    });
+  }
+  return cvPromise;
+}
+
 // Draws an image onto a w x h canvas while preserving its original aspect ratio
 // (important for screenshots, which often have a different aspect ratio than the original)
 function drawInto(im, w, h, sc, dx, dy) {
   const c = makeCanvas(w, h);
   const dw = w * sc;
   const dh = (dw * heightOf(im)) / widthOf(im);
-  c.getContext('2d').drawImage(im, (w - dw) / 2 + dx, (h - dh) / 2 + dy, dw, dh);
+    // willReadFrequently: this canvas is later read with getImageData
+  c.getContext('2d', { willReadFrequently: true }).drawImage(im, (w - dw) / 2 + dx, (h - dh) / 2 + dy, dw, dh);
   return c;
 }
 
-// Draws an image onto a canvas at its native dimensions (used by OpenCV before alignment)
-function toNativeCanvas(im) {
-  const w = widthOf(im);
-  const h = heightOf(im);
+  
+// Draws an image onto a canvas for OpenCV, downscaled so its longest side is at most maxSide.
+// Phone photos can be 4000px+, which makes ORB slow. Never upscales (that would only add blur).
+function toNativeCanvas(im, maxSide = 1000) {
+  const s = Math.min(1, maxSide / Math.max(widthOf(im), heightOf(im)));
+  const w = Math.round(widthOf(im) * s);
+  const h = Math.round(heightOf(im) * s);
   const c = makeCanvas(w, h);
-  c.getContext('2d').drawImage(im, 0, 0, w, h);
+  // willReadFrequently: OpenCV reads this canvas with getImageData
+  c.getContext('2d', { willReadFrequently: true }).drawImage(im, 0, 0, w, h);
   return c;
 }
 
 // Smart alignment using OpenCV.js: detects keypoints (ORB) and computes a perspective transform (Homography)
 function alignWithOpenCV(original, fake, W, H) {
   const cv = window.cv;
-  if (!cv || typeof cv.ORB !== 'function') return null;
+  if (!cv || typeof cv.ORB !== 'function') {
+    // TEMP: measurement log
+    console.log('[HerProof] bail: OpenCV not ready');
+    return null;
+  }
 
   const cOrig = drawInto(original, W, H, 1, 0, 0);
   const cFakeNative = toNativeCanvas(fake);
@@ -65,6 +94,8 @@ function alignWithOpenCV(original, fake, W, H) {
     orb.detectAndCompute(grayFake, emptyMask, kpFake, desFake);
 
     if (desOrig.empty() || desFake.empty() || kpOrig.size() < 10 || kpFake.size() < 10) {
+      // TEMP: measurement log
+      console.log('[HerProof] bail: too few keypoints, kpOrig:', kpOrig.size(), 'kpFake:', kpFake.size());
       return null;
     }
 
@@ -90,7 +121,11 @@ function alignWithOpenCV(original, fake, W, H) {
       pair.delete();
     }
 
-    if (goodSrc.length / 2 < 10) return null;
+    if (goodSrc.length / 2 < 10) {
+      // TEMP: measurement log
+      console.log('[HerProof] bail: too few good matches:', goodSrc.length / 2);
+      return null;
+    }
 
     // Step 3: Compute alignment matrix (Homography) while ignoring edited regions (RANSAC)
     srcPts = cv.matFromArray(goodSrc.length / 2, 1, cv.CV_32FC2, goodSrc);
@@ -98,29 +133,38 @@ function alignWithOpenCV(original, fake, W, H) {
     inlierMask = new cv.Mat();
     HMat = cv.findHomography(srcPts, dstPts, cv.RANSAC, 5.0, inlierMask);
 
-    if (HMat.empty()) return null;
+    if (HMat.empty()) {
+      // TEMP: measurement log
+      console.log('[HerProof] bail: empty homography, good matches:', goodSrc.length / 2);
+      return null;
+    }
 
     let inliers = 0;
     for (let i = 0; i < inlierMask.rows; i++) {
       if (inlierMask.data[i]) inliers++;
     }
+    // TEMP: measurement log, remove after calibrating MIN_INLIERS
+    console.log('[HerProof] good matches:', goodSrc.length / 2, 'inliers:', inliers);
     if (inliers < 8) return null;
 
     // Step 4: Warp the suspect image onto the original frame and generate a valid-region mask
     warpedFake = new cv.Mat();
     const dsize = new cv.Size(W, H);
-    cv.warpPerspective(matFake, warpedFake, HMat, dsize, cv.INTER_LINEAR, cv.BORDER_CONSTANT, new cv.Scalar(0, 0, 0, 255));
+        // Light gray (not black) where the suspect image doesn't reach, so it doesn't look like something was blacked out
+    cv.warpPerspective(matFake, warpedFake, HMat, dsize, cv.INTER_LINEAR, cv.BORDER_CONSTANT, new cv.Scalar(225, 225, 225, 255));
 
     onesMask = cv.Mat.ones(matFake.rows, matFake.cols, cv.CV_8UC1);
     warpedMask = new cv.Mat();
     cv.warpPerspective(onesMask, warpedMask, HMat, dsize, cv.INTER_NEAREST, cv.BORDER_CONSTANT, new cv.Scalar(0));
 
     const cB = makeCanvas(W, H);
+        // Must be the first getContext call on cB (imshow calls it without options)
+    cB.getContext('2d', { willReadFrequently: true });
     cv.imshow(cB, warpedFake);
 
     const validPixels = new Uint8Array(warpedMask.data);
 
-    return { cA: cOrig, cB, validPixels };
+    return { cA: cOrig, cB, validPixels, inliers };
   } catch (err) {
     console.warn('OpenCV alignment fallback:', err);
     return null;
@@ -218,9 +262,10 @@ export function compare(original, fake) {
 
   // Try smart OpenCV alignment first; fall back to grid search if it fails
   const cvAligned = alignWithOpenCV(original, fake, W, H);
-  let cA, cB, validBlocks;
+  let cA, cB, validBlocks, match;
 
   if (cvAligned) {
+    match = { method: 'opencv', inliers: cvAligned.inliers };
     cA = cvAligned.cA;
     cB = cvAligned.cB;
     validBlocks = new Uint8Array(gx * gy);
@@ -240,6 +285,7 @@ export function compare(original, fake) {
       }
     }
   } else {
+    match = { method: 'fallback', inliers: 0 };
     const p = alignFallback(original, fake, H);
     cA = drawInto(original, W, H, 1, 0, 0);
     cB = drawInto(fake, W, H, p.sc, p.dx, p.dy);
@@ -253,6 +299,13 @@ export function compare(original, fake) {
     }
   }
 
+    // Share of the original covered by the suspect image after alignment (0..1).
+  // A small overlap means the comparison is based on a small piece and is weak evidence.
+  let nValid = 0;
+  for (let i = 0; i < validBlocks.length; i++) nValid += validBlocks[i];
+  const coverage = nValid / validBlocks.length;
+  // TEMP: measurement log, remove after calibrating MIN_COVERAGE
+  console.log('[HerProof] coverage:', coverage.toFixed(2), 'method:', match.method);
   const a = blur(cA.getContext('2d').getImageData(0, 0, W, H).data, W, H);
   const b = blur(cB.getContext('2d').getImageData(0, 0, W, H).data, W, H);
   const score = new Float32Array(gx * gy);
@@ -270,7 +323,7 @@ export function compare(original, fake) {
       score[by * gx + bx] = s / n;
     }
   }
-  return { cA, cB, W, H, gx, gy, score, validBlocks };
+    return { cA, cB, W, H, gx, gy, score, validBlocks, match, coverage };
 }
 
 /** sensitivity: 10 (less sensitive) to 60 (more sensitive) */
@@ -344,6 +397,28 @@ export function findEdits(L, sensitivity = 40) {
   };
 }
 
+export const DEFAULT_SENSITIVITY = 40;
+// An OpenCV match counts as the true source only with enough RANSAC inliers and enough overlap.
+// An AI edit can replace most of the pixels (e.g. the background), so % identical alone is not enough.
+const MIN_INLIERS = 30;
+const MIN_COVERAGE = 0.2;
+
+/** Decides whether the compared image is the source of the fake. Uses a fixed sensitivity, so the result doesn't move with the slider. */
+export function assessMatch(L) {
+  const { match, coverage } = L;
+  const { samePercent, changedPercent } = findEdits(L, DEFAULT_SENSITIVITY);
+  const isSource =
+    match.method === 'opencv' ? match.inliers >= MIN_INLIERS && coverage >= MIN_COVERAGE : samePercent >= 60;
+  return { isSource, inliers: match.inliers, coverage, samePercent, changedPercent };
+}
+
+/** Headline number for a confirmed source: % identical when most of it matches, otherwise % edited. Shared by Result and makeProof. */
+export function headlineFor(samePercent) {
+  return samePercent >= 60
+    ? { value: samePercent, label: 'מהתמונה זהה למקור' }
+    : { value: 100 - samePercent, label: 'מהתמונה נערך' };
+}
+
 /** Draws the edited regions. cover=true masks them completely (for the proof image). */
 export function paintEdits(ctx, L, mask, cover, color = '#d1235f') {
   const { gx, gy } = L;
@@ -402,6 +477,7 @@ export function makeProof(L, edits) {
   x.fillText('התמונה שהופצה – אזורים שנערכו מכוסים', w - 12, h + 28);
   x.font = '400 15px Heebo, sans-serif';
   x.fillStyle = '#5d566b';
-  x.fillText(`${edits.samePercent}% מהתמונה זהה למקור · הופק ב-${new Date().toLocaleDateString('he-IL')}`, P.width - 12, h + 52);
+  const head = headlineFor(edits.samePercent);
+  x.fillText(`${head.value}% ${head.label} · הופק ב-${new Date().toLocaleDateString('he-IL')}`, P.width - 12, h + 52);
   return P.toDataURL('image/png');
 }
