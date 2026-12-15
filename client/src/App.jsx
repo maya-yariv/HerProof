@@ -8,14 +8,8 @@ import NextSteps from './components/NextSteps.jsx';
 import { decode, thumbnail } from './lib/image.js';
 import { loadModel, searchGallery } from './lib/findOriginal.js';
 import StepOneFakeUpload from './components/StepOneFakeUpload.jsx';
-
-const clearFake = () => {
-    setFake(null);
-    setOriginal(null);
-    setSearch(null);
-    setIsBlurred(true);
-    setMessage('');
-  };
+import TopBar from './components/TopBar.jsx';
+import HotlineFab from './components/HotlineFab.jsx';
 
 const STEPS = [
   { id: 1, label: 'התמונה שהופצה' },
@@ -43,12 +37,58 @@ const FOOTER_INFO = {
   },
 };
 
+const SESSION_STEP_KEY = 'herproof_current_step';
+const STEP_NAME_PREFIX = 'HERPROOF_STEP:';
+
+const normalizeStep = (parsed) => {
+  if (!Number.isInteger(parsed) || parsed <= 0) return 0;
+  if (parsed === 0) return 0;
+  return 1; // עבור 2, 3, 4 (או כל מספר גדול יותר) — תמיד חוזרים ל-1
+};
+
+const getSavedStep = () => {
+  try {
+    const rawName = window.name || '';
+    if (rawName.startsWith(STEP_NAME_PREFIX)) {
+      const parsed = Number(rawName.slice(STEP_NAME_PREFIX.length));
+      return normalizeStep(parsed);
+    }
+    const rawSession = window.sessionStorage.getItem(SESSION_STEP_KEY);
+    if (rawSession !== null) {
+      return normalizeStep(Number(rawSession));
+    }
+    return 0;
+  } catch {
+    return 0;
+  }
+};
+
+const saveStepToTab = (currentStep) => {
+  try {
+    window.name = `${STEP_NAME_PREFIX}${currentStep}`;
+    window.sessionStorage.setItem(SESSION_STEP_KEY, String(currentStep));
+  } catch {
+    // מתעלמים בשקט אם הגישה חסומה
+  }
+};
+
+const clearSavedStepFromTab = () => {
+  try {
+    if ((window.name || '').startsWith(STEP_NAME_PREFIX)) {
+      window.name = '';
+    }
+    window.sessionStorage.removeItem(SESSION_STEP_KEY);
+  } catch {
+    // מתעלמים בשקט אם הגישה חסומה
+  }
+};
+
 export default function App() {
   const [theme, setTheme] = useState('female');
-  const [showWelcome, setShowWelcome] = useState(true);
+  const [step, setStep] = useState(getSavedStep);
+  const [showWelcome, setShowWelcome] = useState(() => getSavedStep() === 0);
   const [footerModal, setFooterModal] = useState(null);
 
-  const [step, setStep] = useState(0);
   const [fake, setFake] = useState(null);
   const [isBlurred, setIsBlurred] = useState(true);
   const [galleryApproved, setGalleryApproved] = useState(false);
@@ -60,6 +100,37 @@ export default function App() {
   const [message, setMessage] = useState('');
 
   const [uploadSessionApproved, setUploadSessionApproved] = useState(false);
+
+  const [originalBlurred, setOriginalBlurred] = useState(true);
+
+  const clearFake = () => {
+    setFake(null);
+    setOriginal(null);
+    setSearch(null);
+    setIsBlurred(true);
+    setMessage('');
+  };
+
+  const handleQuickExit = () => {
+    window.location.href = 'https://www.google.com';
+  };
+
+  useEffect(() => {
+    saveStepToTab(step);
+  }, [step]);
+
+  useEffect(() => {
+    const handlePageShow = () => {
+      const restored = getSavedStep();
+      setStep(restored);
+      if (restored > 0) {
+        setShowWelcome(false);
+      }
+    };
+
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -82,6 +153,7 @@ export default function App() {
     setStep(0);
     setUploadSessionApproved(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    clearSavedStepFromTab();
   };
 
   const goToStep = (nextStep) => {
@@ -126,40 +198,13 @@ export default function App() {
     setSearch(null);
     setOriginal({ image: im, preview: thumbnail(im, 420), name: file.name });
     setMessage('');
+    setOriginalBlurred(true);
   };
 
   return (
     <div className="app-shell">
-      <header className="topbar">
-        <div className="topbar-inner">
-          <div className="brand-wrap">
-            <span className="brand-logo">HerProof</span>
-            <span className="privacy-badge">● הכול נשאר במכשיר שלך</span>
-          </div>
-
-          <div className="topbar-actions">
-            <button
-              type="button"
-              className="theme-toggle"
-              onClick={() => setTheme((t) => (t === 'female' ? 'male' : 'female'))}
-              title="החלפת גווני המסך"
-            >
-              {theme === 'female' ? 'גוונים: עדין (נקבה)' : 'גוונים: רגוע (זכר)'}
-            </button>
-
-            {(fake || original || step > 0) && (
-              <button type="button" className="reset-top-btn" onClick={resetAll}>
-                ניקוי והתחלה מחדש
-              </button>
-            )}
-
-            <a className="escape-btn" href="https://www.google.com" rel="noreferrer">
-              מעבר מהיר לגוגל ↗
-            </a>
-          </div>
-        </div>
-      </header>
-
+  <TopBar onReset={resetAll} onQuickExit={handleQuickExit} />
+  <HotlineFab />
       <main className="main-container">
         {step > 0 && (
           <nav className="stepper" aria-label="שלבי הבדיקה">
@@ -199,45 +244,37 @@ export default function App() {
             onApproveSession={() => setUploadSessionApproved(true)}
           />
         )}
-        
+
         {step === 2 && (
           <section className="card">
             <h2>איפה נמצאת התמונה המקורית?</h2>
             <p className="quiet">
-              אם יש לך את התמונה המקורית —.UPLOAD it directly. If not, you can select a folder or up to 5 similar images and we'll find the best match together.
+              אם יש לך את התמונה המקורית — העלי אותה ישירות. אם לא, תוכלי לבחור תיקייה או עד 5 תמונות דומות ונמצא יחד את ההתאמה הטובה ביותר.
             </p>
 
-            <div style={{ marginTop: 16 }}>
-              <label style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer', background: 'var(--panel-soft)', padding: '12px 14px', borderRadius: 14, border: '1px solid var(--line)' }}>
-                <input
-                  type="checkbox"
-                  checked={galleryApproved}
-                  onChange={(e) => setGalleryApproved(e.target.checked)}
-                />
-                <span>אני מאשר/ת גישה מקומית לבחירת תמונות מהמכשיר לצורך ההשוואה בלבד</span>
-              </label>
-            </div>
+            <div className="two" style={{ marginTop: 14 }}>
+  <ImageDrop
+    title="יש לי את התמונה המקורית"
+    subtitle="בחרי תמונה אחת להשוואה ישירה"
+    preview={!search ? original?.preview : null}
+    blurPreview
+    onLimitError={setMessage}
+    onFiles={onOriginal}
+    isBlurred={originalBlurred}
+onToggleBlur={() => setOriginalBlurred((b) => !b)}
+  />
+  <ImageDrop
+    title="חיפוש בגלריה / תיקייה"
+    subtitle="בחרי תיקייה שלמה או עד 5 תמונות דומות"
+    multiple
+    maxFiles={5}
+    onLimitError={setMessage}
+    onFiles={onGallery}
+  />
+</div>
+            
 
-            {galleryApproved && (
-              <div className="two" style={{ marginTop: 14 }}>
-                <ImageDrop
-                  title="יש לי את התמונה המקורית"
-                  subtitle="בחרי תמונה אחת להשוואה ישירה"
-                  preview={!search ? original?.preview : null}
-                  onFiles={onOriginal}
-                />
-                <ImageDrop
-                  title="חיפוש בגלריה / תיקייה"
-                  subtitle="בחרי תיקייה שלמה או עד 5 תמונות דומות"
-                  multiple
-                  onFiles={onGallery}
-                />
-              </div>
-            )}
-
-            <p className="quiet small" style={{ marginTop: 12 }}>
-              מצב מנוע הזיהוי המקומי: {modelStatus}
-            </p>
+            {modelStatus.startsWith('לא נטען') && <p className="error">{modelStatus}</p>}
 
             {progress && (
               <div className="bar" aria-label="התקדמות חיפוש בגלריה">

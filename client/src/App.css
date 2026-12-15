@@ -50,104 +50,6 @@ body {
   transition: background-color 0.25s ease, color 0.25s ease;
 }
 
-.app-shell {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-}
-
-/* Top Bar */
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--line);
-}
-
-.topbar-inner {
-  max-width: 1040px;
-  margin: 0 auto;
-  padding: 12px 20px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.brand-wrap {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.brand-logo {
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: var(--acc);
-}
-
-.privacy-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--ok-soft);
-  color: var(--ok);
-  border-radius: 999px;
-  padding: 4px 12px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.theme-toggle,
-.reset-top-btn {
-  background: var(--panel);
-  color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 7px 14px;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: 0.2s;
-}
-
-.theme-toggle:hover,
-.reset-top-btn:hover {
-  border-color: var(--acc);
-  background: var(--acc-soft);
-}
-
-.escape-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--escape-bg);
-  color: var(--escape-ink);
-  border: 1px solid color-mix(in srgb, var(--escape-ink) 25%, transparent);
-  border-radius: 999px;
-  padding: 8px 16px;
-  font-size: 14px;
-  font-weight: 700;
-  text-decoration: none;
-  transition: 0.2s;
-}
-
-.escape-btn:hover {
-  background: var(--acc);
-  color: #fff;
-}
-
 /* Main Container */
 .main-container {
   flex: 1;
@@ -1002,4 +904,209 @@ a:focus-visible {
   justify-content: flex-end;
   gap: 10px;
   flex-wrap: wrap;
+}
+/* TopBar — עדין, נקי ומקובע בראש המסך */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  width: 100%;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+
+.topbar__inner {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 5px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.topbar__brand {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  min-width: 0;
+}
+
+.topbar__logo {
+  display: block;
+  height: 50px;
+  width: auto;
+  max-width: 320px;
+  object-fit: contain;
+  transform: scale(2.8);
+  transform-origin: right center;
+  margin-left: 140px;
+}
+
+.topbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 2;
+}
+
+.topbar__btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: 0.70rem;
+  font-weight: 600;
+  line-height: 1;
+  padding: 10px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.12s ease;
+  white-space: nowrap;
+}
+
+.topbar__btn:active {
+  transform: scale(0.98);
+}
+
+/* כפתור משני עדין — ניקוי והתחלה מחדש */
+.topbar__btn--reset {
+  background: var(--panel-soft);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+.topbar__btn--reset:hover {
+  background: var(--acc-soft);
+  border-color: var(--acc);
+}
+
+/* כפתור מעבר מהיר לגוגל */
+.topbar__btn--exit {
+  background: var(--escape-bg);
+  color: var(--escape-ink);
+  border: 1px solid color-mix(in srgb, var(--escape-ink) 25%, transparent);
+  font-weight: 700;
+}
+
+.topbar__btn--exit:hover {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: #ffffff;
+}
+
+@media (max-width: 960px) {
+  .topbar__logo {
+    transform: scale(2.1);
+    margin-left: 95px;
+  }
+}
+
+@media (max-width: 960px) {
+  .topbar__logo {
+    transform: scale(2.1);
+    margin-left: 95px;
+  }
+
+  .topbar__actions {
+    gap: 8px;
+  }
+
+  .topbar__btn {
+    font-size: 0.64rem;
+    padding: 8px 13px;
+  }
+}
+
+@media (max-width: 960px) {
+  .topbar__logo {
+    transform: scale(2.25);
+    margin-left: 105px;
+  }
+
+  .topbar__actions {
+    gap: 8px;
+  }
+
+  .topbar__btn {
+    font-size: 0.68rem;
+    padding: 9px 14px;
+  }
+}
+
+@media (max-width: 760px) {
+  .topbar__inner {
+    padding: 7px 12px;
+    gap: 8px;
+  }
+
+  .topbar__logo {
+    height: 46px;
+    max-width: 215px;
+    transform: scale(1.85);
+    margin-left: 78px;
+  }
+
+  .topbar__actions {
+    gap: 7px;
+  }
+
+  .topbar__btn {
+    font-size: 0.64rem;
+    padding: 8px 11px;
+  }
+}
+
+/* כפתור צף למוקד 105 */
+.hotline-fab {
+  position: fixed;
+  bottom: 22px;
+right: 22px;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border-radius: 999px;
+  background: var(--escape-bg);
+  color: var(--escape-ink);
+  border: 1.5px solid color-mix(in srgb, var(--escape-ink) 28%, transparent);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.12);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1;
+  text-decoration: none;
+  transition: transform 0.16s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.hotline-fab:hover {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: #ffffff;
+  transform: translateY(-2px);
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.16);
+}
+
+.hotline-fab:active {
+  transform: scale(0.97);
+}
+
+.hotline-fab__icon {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+@media (max-width: 640px) {
+  .hotline-fab {
+    bottom: 14px;
+right: 14px;
+    padding: 10px 14px;
+    font-size: 0.82rem;
+  }
 }
