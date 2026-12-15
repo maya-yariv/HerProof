@@ -7,7 +7,10 @@ export default function Candidates({ result, selected, onSelect }) {
     <section className="band">
       <h2>התמונות הכי דומות</h2>
       <p className="quiet">
-        נסרקו {scanned} תמונות ב-{seconds.toFixed(1)} שניות. המסגרת הצבעונית היא המקור הסביר. לחיצה על תמונה משווה אותה לזיוף.
+        נסרקו {scanned} תמונות ב-{seconds.toFixed(1)} שניות.{' '}
+        {best
+          ? 'המסגרת הצבעונית היא המקור הסביר. לחיצה על תמונה משווה אותה לזיוף.'
+          : 'לא מצאנו מקור ברור בין התמונות האלה. אפשר ללחוץ על תמונה כדי להשוות אותה לזיוף בעצמך.'}
       </p>
       <div className="cands">
         {candidates.map((c) => (
@@ -17,7 +20,7 @@ export default function Candidates({ result, selected, onSelect }) {
               <span>דמיון AI <b>{Math.round(Math.max(0, c.similarity) * 100)}%</b></span>
               <span>זהות <b>{c.samePercent}%</b></span>
             </div>
-            {c === best && <span className="tag">המקור הסביר</span>}
+            {best && c === best && <span className="tag">המקור הסביר</span>}
           </button>
         ))}
       </div>

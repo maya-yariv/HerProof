@@ -397,6 +397,28 @@ export function findEdits(L, sensitivity = 40) {
   };
 }
 
+export const DEFAULT_SENSITIVITY = 40;
+// An OpenCV match counts as the true source only with enough RANSAC inliers and enough overlap.
+// An AI edit can replace most of the pixels (e.g. the background), so % identical alone is not enough.
+const MIN_INLIERS = 30;
+const MIN_COVERAGE = 0.2;
+
+/** Decides whether the compared image is the source of the fake. Uses a fixed sensitivity, so the result doesn't move with the slider. */
+export function assessMatch(L) {
+  const { match, coverage } = L;
+  const { samePercent, changedPercent } = findEdits(L, DEFAULT_SENSITIVITY);
+  const isSource =
+    match.method === 'opencv' ? match.inliers >= MIN_INLIERS && coverage >= MIN_COVERAGE : samePercent >= 60;
+  return { isSource, inliers: match.inliers, coverage, samePercent, changedPercent };
+}
+
+/** Headline number for a confirmed source: % identical when most of it matches, otherwise % edited. Shared by Result and makeProof. */
+export function headlineFor(samePercent) {
+  return samePercent >= 60
+    ? { value: samePercent, label: 'מהתמונה זהה למקור' }
+    : { value: 100 - samePercent, label: 'מהתמונה נערך' };
+}
+
 /** Draws the edited regions. cover=true masks them completely (for the proof image). */
 export function paintEdits(ctx, L, mask, cover, color = '#d1235f') {
   const { gx, gy } = L;
@@ -455,6 +477,7 @@ export function makeProof(L, edits) {
   x.fillText('התמונה שהופצה – אזורים שנערכו מכוסים', w - 12, h + 28);
   x.font = '400 15px Heebo, sans-serif';
   x.fillStyle = '#5d566b';
-  x.fillText(`${edits.samePercent}% מהתמונה זהה למקור · הופק ב-${new Date().toLocaleDateString('he-IL')}`, P.width - 12, h + 52);
+  const head = headlineFor(edits.samePercent);
+  x.fillText(`${head.value}% ${head.label} · הופק ב-${new Date().toLocaleDateString('he-IL')}`, P.width - 12, h + 52);
   return P.toDataURL('image/png');
 }

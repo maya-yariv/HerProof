@@ -1,8 +1,8 @@
 // Search for the original image in the gallery.
 // Stage 1 (AI): a MobileNetV2 model turns each image into a vector of 1,280 numbers,
 //             and the images with the vectors closest to the fake are the candidates.
-// Stage 2 (comparison): the top 5 candidates are run through compare, and the likely original
-//             is the one with the largest part identical to the fake.
+// Stage 2 (comparison): the top 5 candidates are run through compare and assessMatch. The likely
+//             original is the candidate judged to be the source with the most RANSAC inliers.
 //
 // TODO (Role 1): move the scan to a Web Worker so the page doesn't freeze.
 // TODO (Role 1): store vectors in IndexedDB so the next search is instant.
@@ -11,7 +11,7 @@
 
 import * as ort from 'onnxruntime-web/wasm'; // wasm build only, no WebGPU
 import { decode, toCanvas } from './image.js';
-import { compare, findEdits } from './compare.js';
+import { compare, assessMatch } from './compare.js';
 
 // Vite serves the ONNX Runtime wasm files directly from node_modules
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
@@ -58,7 +58,7 @@ const dot = (a, b) => {
 /**
  * Searches for the original of fake within a list of files.
  * onProgress(done, total) is called after each image.
- * Returns { candidates, best, seconds }
+ * Returns { candidates, best, scanned, seconds }. best is null when no candidate is judged to be the source.
  */
 export async function searchGallery(fake, files, onProgress = () => {}, topK = 5) {
   const t0 = performance.now();
@@ -77,7 +77,13 @@ export async function searchGallery(fake, files, onProgress = () => {}, topK = 5
   }
   items.sort((a, b) => b.similarity - a.similarity);
   const candidates = items.slice(0, topK);
-  for (const c of candidates) c.samePercent = findEdits(compare(c.image, fake)).samePercent;
-  const best = candidates.reduce((a, b) => (b.samePercent > a.samePercent ? b : a), candidates[0]);
+  for (const c of candidates) {
+    c.assessment = assessMatch(compare(c.image, fake));
+    c.samePercent = c.assessment.samePercent;
+  }
+  let best = null;
+  for (const c of candidates) {
+    if (c.assessment.isSource && (!best || c.assessment.inliers > best.assessment.inliers)) best = c;
+  }
   return { candidates, best, scanned: items.length, seconds: (performance.now() - t0) / 1000 };
 }
