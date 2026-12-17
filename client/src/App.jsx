@@ -5,11 +5,7 @@ import Result from './components/Result.jsx';
 import NextSteps from './components/NextSteps.jsx';
 import { decode, thumbnail } from './lib/image.js';
 import { loadModel, searchGallery } from './lib/findOriginal.js';
-import { loadOpenCV } from './lib/compare.js';
-
-// Waits for OpenCV before comparing. If it fails, compare() uses the fallback alignment.
-const cvReady = () =>
-  loadOpenCV().catch((e) => console.warn('OpenCV not ready, using fallback alignment:', e.message));
+import { compareOne, loadComparisonWorker } from './lib/compare.js';
 
 export default function App() {
   const [fake, setFake] = useState(null);
@@ -21,14 +17,14 @@ export default function App() {
 
   useEffect(() => {
         // "Ready" only when both the AI model and OpenCV are loaded
-    Promise.all([loadModel(), loadOpenCV()])
+    Promise.all([loadModel(), loadComparisonWorker()])
       .then(() => setModelStatus('מוכן'))
       .catch((e) => setModelStatus(`לא נטען (${e.message})`));
   }, []);
 
   const onFake = async ([file]) => {
     const im = await decode(file);
-    setFake({ image: im, preview: thumbnail(im, 400) });
+    setFake({ image: im, file, preview: thumbnail(im, 400) });
     setOriginal(null);
     setSearch(null);
     setMessage('');
@@ -36,12 +32,15 @@ export default function App() {
 
   const onGallery = async (files) => {
     if (!fake) return setMessage('קודם העלי את התמונה שהופצה (שלב 1).');
-    await cvReady();
     setMessage('');
     setSearch(null);
-    setProgress({ done: 0, total: files.length });
+    setOriginal(null);
+    setProgress({ phase: 'scan', combined: true, done: 0, total: files.length });
     try {
-      const res = await searchGallery(fake.image, files, (done, total) => setProgress({ done, total }));
+      const res = await searchGallery(fake.file, files, {
+        onScanProgress: (done, total) => setProgress({ phase: 'scan', combined: true, done, total }),
+        onCompareProgress: (done, total) => setProgress({ phase: 'compare', combined: true, done, total }),
+      });
       setSearch(res);
       setOriginal(res.best);
     } catch (e) {
@@ -53,10 +52,51 @@ export default function App() {
 
   const onOriginal = async ([file]) => {
     if (!fake) return setMessage('קודם העלי את התמונה שהופצה (שלב 1).');
-    await cvReady();
     const im = await decode(file);
     setSearch(null);
-    setOriginal({ image: im, preview: thumbnail(im, 400) });
+    setOriginal(null);
+    setMessage('');
+    setProgress({ phase: 'compare', done: 0, total: 1 });
+    try {
+      const result = await compareOne(fake.file, im, (done, total) =>
+        setProgress({ phase: 'compare', done, total }),
+      );
+      setOriginal({ image: im, file, preview: thumbnail(im, 400), ...result });
+    } catch (e) {
+      setMessage(`Image comparison failed: ${e.message}`);
+    } finally {
+      setProgress(null);
+    }
+  };
+
+  const onSelectCandidate = async (candidate) => {
+    if (candidate.comparison) {
+      setOriginal(candidate);
+      return;
+    }
+
+    const index = search?.candidates.indexOf(candidate) ?? -1;
+    if (index < 0) return;
+    setOriginal(null);
+    setMessage('');
+    setProgress({ phase: 'compare', done: 0, total: 1 });
+    try {
+      const result = await compareOne(fake.file, candidate.image, (done, total) =>
+        setProgress({ phase: 'compare', done, total }),
+      );
+      const updated = { ...candidate, ...result };
+      setSearch((current) => {
+        if (!current) return current;
+        const candidates = [...current.candidates];
+        candidates[index] = updated;
+        return { ...current, candidates };
+      });
+      setOriginal(updated);
+    } catch (e) {
+      setMessage(`Image comparison failed: ${e.message}`);
+    } finally {
+      setProgress(null);
+    }
   };
 
   return (
@@ -80,7 +120,15 @@ export default function App() {
           <p className="quiet small">מודל ה-AI: {modelStatus}</p>
           {progress && (
             <div className="bar" aria-label="התקדמות הסריקה">
-              <i style={{ width: `${(100 * progress.done) / progress.total}%` }} />
+              <i
+                style={{
+                  width: `${progress.combined
+                    ? progress.phase === 'scan'
+                      ? (80 * progress.done) / progress.total
+                      : 80 + (20 * progress.done) / progress.total
+                    : (100 * progress.done) / progress.total}%`,
+                }}
+              />
             </div>
           )}
           {message && <p className="error">{message}</p>}
@@ -88,9 +136,9 @@ export default function App() {
         </div>
       </section>
 
-      {search && <Candidates result={search} selected={original} onSelect={setOriginal} />}
-      {fake && original && <Result original={original.image} fake={fake.image} />}
-      {fake && original && <NextSteps />}
+      {search && <Candidates result={search} selected={original} onSelect={onSelectCandidate} />}
+      {fake && original?.comparison && <Result comparison={original.comparison} assessment={original.assessment} />}
+      {fake && original?.comparison && <NextSteps />}
     </main>
   );
 }

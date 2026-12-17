@@ -1,14 +1,12 @@
 // Comparison result: identity percentage, explanation, both images and the proof image
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { compare, findEdits, paintEdits, makeProof, assessMatch, DEFAULT_SENSITIVITY, headlineFor } from '../lib/compare.js';
+import { findEdits, paintEdits, makeProof, DEFAULT_SENSITIVITY, headlineFor } from '../lib/compare.js';
 import { getMessage } from '../lib/messages.js';
 
-export default function Result({ original, fake }) {
+export default function Result({ comparison: L, assessment }) {
   const [sensitivity, setSensitivity] = useState(DEFAULT_SENSITIVITY);
   const [cover, setCover] = useState(true);
-  const L = useMemo(() => compare(original, fake), [original, fake]);
-  // Fixed-sensitivity verdict: the headline % and message don't move with the slider
-  const assessment = useMemo(() => assessMatch(L), [L]);
+  // The comparison worker computed this result already; the slider only changes the overlay.
   // The slider only changes the overlay mask
   const edits = useMemo(() => findEdits(L, sensitivity), [L, sensitivity]);
   // Proof caption uses the same % as the headline; the covered areas follow the slider
