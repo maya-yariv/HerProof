@@ -458,12 +458,12 @@ export function makeProof(L, edits) {
   paintEdits(tx, L, edits.mask, true);
   x.drawImage(t, 0, 0);
   x.fillStyle = '#1b1530';
-  x.font = '700 20px Heebo, sans-serif';
+  x.font = '700 20px "Assistant Variable", sans-serif';
   x.textAlign = 'right';
   x.direction = 'rtl';
   x.fillText('המקור', P.width - 12, h + 28);
   x.fillText('התמונה שהופצה – אזורים שנערכו מכוסים', w - 12, h + 28);
-  x.font = '400 15px Heebo, sans-serif';
+  x.font = '400 15px "Assistant Variable", sans-serif';
   x.fillStyle = '#5d566b';
   const head = headlineFor(edits.samePercent);
   x.fillText(`${head.value}% ${head.label} · הופק ב-${new Date().toLocaleDateString('he-IL')}`, P.width - 12, h + 52);

@@ -8,6 +8,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@fontsource-variable/assistant": "^5.3.1",
     "onnxruntime-web": "1.31.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
