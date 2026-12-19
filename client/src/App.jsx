@@ -9,7 +9,8 @@ import { decode, thumbnail } from './lib/image.js';
 import { loadModel, searchGallery } from './lib/findOriginal.js';
 import StepOneFakeUpload from './components/StepOneFakeUpload.jsx';
 import TopBar from './components/TopBar.jsx';
-import HotlineFab from './components/HotlineFab.jsx';
+import AccessibilityWidget from './components/AccessibilityWidget.jsx';
+import ChatFab from './components/ChatFab.jsx';
 
 const STEPS = [
   { id: 1, label: 'התמונה שהופצה' },
@@ -30,10 +31,6 @@ const FOOTER_INFO = {
   security: {
     title: 'אבטחה וניקוי מידע',
     text: 'אפשר לצאת בכל רגע בלחיצה על "מעבר מהיר לגוגל", וכן לנקות את כל התמונות והנתונים מהזיכרון המקומי בלחיצה אחת.',
-  },
-  accessibility: {
-    title: 'נגישות',
-    text: 'האתר מותאם לניווט מלא במקלדת, ניגודיות צבעים ברורה, טקסטים פשוטים וקריאים, ותמיכה בטשטוש תמונות למניעת חשיפה לא רצויה.',
   },
 };
 
@@ -202,9 +199,10 @@ export default function App() {
   };
 
   return (
-    <div className="app-shell">
-  <TopBar onReset={resetAll} onQuickExit={handleQuickExit} />
-  <HotlineFab />
+    <div className="app-shell" id="top">
+      <TopBar onReset={resetAll} onQuickExit={handleQuickExit} />
+      <ChatFab />
+      <AccessibilityWidget />
       <main className="main-container">
         {step > 0 && (
           <nav className="stepper" aria-label="שלבי הבדיקה">
@@ -338,7 +336,6 @@ onToggleBlur={() => setOriginalBlurred((b) => !b)}
           <button type="button" onClick={() => setFooterModal(FOOTER_INFO.about)}>אודות</button>
           <button type="button" onClick={() => setFooterModal(FOOTER_INFO.privacy)}>פרטיות</button>
           <button type="button" onClick={() => setFooterModal(FOOTER_INFO.security)}>אבטחה</button>
-          <button type="button" onClick={() => setFooterModal(FOOTER_INFO.accessibility)}>נגישות</button>
         </div>
         <div>© HerProof 2026. כל הזכויות שמורות.</div>
       </footer>
