@@ -15,7 +15,10 @@ export default function Candidates({ result, selected, onSelect }) {
       <p className="quiet small">
         נסרקו {scanned} תמונות ב-{Number(seconds || 0).toFixed(1)} שניות. המסגרת הצבעונית היא המקור הסביר. לחיצה על תמונה משווה אותה לזיוף.
       </p>
-
+נסרקו {scanned} תמונות ב-{Number(seconds || 0).toFixed(1)} שניות.{' '}
+    {best
+      ? 'המסגרת הצבעונית היא המקור הסביר. לחיצה על תמונה משווה אותה לזיוף.'
+      : 'לא מצאנו מקור ברור בין התמונות האלה. אפשר ללחוץ על תמונה כדי להשוות אותה לזיוף בעצמך.'}
       <div className="cands cands--five">
         {shown.map((c, idx) => {
           const matchPct = Math.round(Math.max(0, c.similarity ?? 0) * 100);
@@ -38,8 +41,7 @@ export default function Candidates({ result, selected, onSelect }) {
               <div className="cand__submeta">
                 זהות {c.samePercent ?? 0}% · AI {matchPct}%
               </div>
-              {isBest && <span className="tag">המקור הסביר</span>}
-            </button>
+{best && isBest && <span className="tag">המקור הסביר</span>}            </button>
           );
         })}
       </div>

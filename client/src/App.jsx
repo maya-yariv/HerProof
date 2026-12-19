@@ -2,17 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import WelcomeModal from './components/WelcomeModal.jsx';
 import LocalAccessModal from './components/LocalAccessModal.jsx';
 import StepZeroGender from './components/StepZeroGender.jsx';
-import ImageDrop from './components/ImageDrop.jsx';
 import Candidates from './components/Candidates.jsx';
 import Result from './components/Result.jsx';
 import NextSteps from './components/NextSteps.jsx';
-import { decode, thumbnail } from './lib/image.js';
-import { loadModel, searchGallery } from './lib/findOriginal.js';
-import JSZip from 'jszip';
 import StepOneFakeUpload from './components/StepOneFakeUpload.jsx';
 import TopBar from './components/TopBar.jsx';
 import AccessibilityWidget from './components/AccessibilityWidget.jsx';
 import ChatFab from './components/ChatFab.jsx';
+import JSZip from 'jszip';
+import { decode, thumbnail } from './lib/image.js';
+import { loadModel, searchGallery } from './lib/findOriginal.js';
+import { compareOne, loadComparisonWorker } from './lib/compare.js';
 
 const STEPS = [
   { id: 1, label: 'התמונה שהופצה' },
@@ -42,7 +42,7 @@ const STEP_NAME_PREFIX = 'HERPROOF_STEP:';
 const normalizeStep = (parsed) => {
   if (!Number.isInteger(parsed) || parsed <= 0) return 0;
   if (parsed === 0) return 0;
-  return 1; // עבור 2, 3, 4 (או כל מספר גדול יותר) — תמיד חוזרים ל-1
+  return 1;
 };
 
 const getSavedStep = () => {
@@ -84,8 +84,8 @@ const clearSavedStepFromTab = () => {
 
 export default function App() {
   const [theme, setTheme] = useState('female');
-  const [step, setStep] = useState(0);
-const [showWelcome, setShowWelcome] = useState(true);
+  const [step, setStep] = useState(() => getSavedStep());
+  const [showWelcome, setShowWelcome] = useState(true);
   const [footerModal, setFooterModal] = useState(null);
 
   const [fake, setFake] = useState(null);
@@ -101,10 +101,10 @@ const [showWelcome, setShowWelcome] = useState(true);
   const [uploadSessionApproved, setUploadSessionApproved] = useState(false);
   const [step2Approved, setStep2Approved] = useState(false);
 
-  const [sourceChoice, setSourceChoice] = useState(null); // 'has' | 'missing' | null
+  const [sourceChoice, setSourceChoice] = useState(null);
 
   const [originalBlurred, setOriginalBlurred] = useState(true);
-  const [activeSourceAction, setActiveSourceAction] = useState(null); // 'single' | 'gallery' | 'folder' | 'zip' | null
+  const [activeSourceAction, setActiveSourceAction] = useState(null);
   const [pendingSourceAction, setPendingSourceAction] = useState(null);
   const [showStep2AccessModal, setShowStep2AccessModal] = useState(false);
 
@@ -121,12 +121,12 @@ const [showWelcome, setShowWelcome] = useState(true);
     setMessage('');
   };
 
- const handleQuickExit = () => {
-  setUploadSessionApproved(false);
-  setStep2Approved(false);
-  clearSavedStepFromTab();
-  window.location.href = 'https://www.google.com';
-};
+  const handleQuickExit = () => {
+    setUploadSessionApproved(false);
+    setStep2Approved(false);
+    clearSavedStepFromTab();
+    window.location.href = 'https://www.google.com';
+  };
 
   useEffect(() => {
     saveStepToTab(step);
@@ -136,13 +136,12 @@ const [showWelcome, setShowWelcome] = useState(true);
     clearSavedStepFromTab();
   }, []);
 
-
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
   useEffect(() => {
-    loadModel()
+    Promise.all([loadModel(), loadComparisonWorker()])
       .then(() => setModelStatus('מוכן'))
       .catch((e) => setModelStatus(`לא נטען (${e.message})`));
   }, []);
@@ -229,7 +228,7 @@ const [showWelcome, setShowWelcome] = useState(true);
   const onFake = async ([file]) => {
     if (!file) return;
     const im = await decode(file);
-    setFake({ image: im, preview: thumbnail(im, 420), name: file.name });
+    setFake({ image: im, file, preview: thumbnail(im, 420), name: file.name });
     setIsBlurred(true);
     setOriginal(null);
     setSearch(null);
@@ -238,15 +237,19 @@ const [showWelcome, setShowWelcome] = useState(true);
 
   const onGallery = async (files) => {
     if (!files?.length) return;
-    if (!fake?.image) {
+    if (!fake?.file) {
       setMessage('יש להעלות קודם את התמונה שהופצה בשלב 1.');
       return;
     }
     setMessage('');
     setSearch(null);
-    setProgress({ done: 0, total: files.length });
+    setOriginal(null);
+    setProgress({ phase: 'scan', combined: true, done: 0, total: files.length });
     try {
-      const res = await searchGallery(fake.image, files, (done, total) => setProgress({ done, total }));
+      const res = await searchGallery(fake.file, files, {
+        onScanProgress: (done, total) => setProgress({ phase: 'scan', combined: true, done, total }),
+        onCompareProgress: (done, total) => setProgress({ phase: 'compare', combined: true, done, total }),
+      });
       const topFive = {
         ...res,
         candidates: Array.isArray(res?.candidates) ? res.candidates.slice(0, 5) : [],
@@ -278,7 +281,7 @@ const [showWelcome, setShowWelcome] = useState(true);
     const zipFile = files?.[0];
     if (!zipFile) return;
 
-    if (!fake?.image) {
+    if (!fake?.file) {
       setMessage('יש להעלות קודם את התמונה שהופצה בשלב 1.');
       return;
     }
@@ -326,9 +329,50 @@ const [showWelcome, setShowWelcome] = useState(true);
     if (!file) return;
     const im = await decode(file);
     setSearch(null);
-    setOriginal({ image: im, preview: thumbnail(im, 420), name: file.name });
+    setOriginal(null);
     setMessage('');
     setOriginalBlurred(true);
+    setProgress({ phase: 'compare', done: 0, total: 1 });
+    try {
+      const result = await compareOne(fake.file, im, (done, total) =>
+        setProgress({ phase: 'compare', done, total })
+      );
+      setOriginal({ image: im, file, preview: thumbnail(im, 420), name: file.name, ...result });
+    } catch (e) {
+      setMessage(`Image comparison failed: ${e.message}`);
+    } finally {
+      setProgress(null);
+    }
+  };
+
+  const onSelectCandidate = async (candidate) => {
+    if (candidate.comparison) {
+      setOriginal(candidate);
+      return;
+    }
+
+    const index = search?.candidates.indexOf(candidate) ?? -1;
+    if (index < 0) return;
+    setOriginal(null);
+    setMessage('');
+    setProgress({ phase: 'compare', done: 0, total: 1 });
+    try {
+      const result = await compareOne(fake.file, candidate.image, (done, total) =>
+        setProgress({ phase: 'compare', done, total })
+      );
+      const updated = { ...candidate, ...result };
+      setSearch((current) => {
+        if (!current) return current;
+        const candidates = [...current.candidates];
+        candidates[index] = updated;
+        return { ...current, candidates };
+      });
+      setOriginal(updated);
+    } catch (e) {
+      setMessage(`Image comparison failed: ${e.message}`);
+    } finally {
+      setProgress(null);
+    }
   };
 
   return (
@@ -371,19 +415,20 @@ const [showWelcome, setShowWelcome] = useState(true);
             onBack={() => goToStep(0)}
             onNext={() => goToStep(2)}
             message={message}
-           sessionApproved={uploadSessionApproved}
+            sessionApproved={uploadSessionApproved}
             onApproveSession={() => setUploadSessionApproved(true)}
             onError={setMessage}
           />
         )}
-{step === 2 && (
+
+        {step === 2 && (
           <section className="card">
             <h2>איפה נמצאת התמונה המקורית?</h2>
             <p className="quiet">
               בחרי באפשרות המתאימה לך כדי שנוכל לבצע את ההשוואה:
             </p>
 
-           <div className="source-choice-grid" role="radiogroup" aria-label="בחירת מצב תמונה מקורית">
+            <div className="source-choice-grid" role="radiogroup" aria-label="בחירת מצב תמונה מקורית">
               <button
                 type="button"
                 role="radio"
@@ -401,13 +446,14 @@ const [showWelcome, setShowWelcome] = useState(true);
                   <div className="source-choice-title">יש לי את התמונה המקורית</div>
                   <div className="source-choice-sub">להעלאת תמונת מקור או חיפוש בקבצים</div>
                 </span>
-<span className="source-choice-icon" aria-hidden="true">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="3" y="4" width="18" height="16" rx="3" />
-    <circle cx="8.5" cy="9.5" r="1.5" />
-    <path d="m21 16-5-5-6 6-2-2-5 5" />
-  </svg>
-</span>              </button>
+                <span className="source-choice-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="4" width="18" height="16" rx="3" />
+                    <circle cx="8.5" cy="9.5" r="1.5" />
+                    <path d="m21 16-5-5-6 6-2-2-5 5" />
+                  </svg>
+                </span>
+              </button>
 
               <button
                 type="button"
@@ -430,13 +476,14 @@ const [showWelcome, setShowWelcome] = useState(true);
                   <div className="source-choice-title">אין לי את התמונה המקורית</div>
                   <div className="source-choice-sub">מעבר ישיר לשלב 4: מה עושים עכשיו</div>
                 </span>
-<span className="source-choice-icon" aria-hidden="true">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="9" />
-    <path d="M9.8 9.3a2.3 2.3 0 0 1 4.4 1c0 1.7-2.2 2.2-2.2 3.7" />
-    <circle cx="12" cy="17.2" r="0.8" fill="currentColor" stroke="none" />
-  </svg>
-</span>              </button>
+                <span className="source-choice-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M9.8 9.3a2.3 2.3 0 0 1 4.4 1c0 1.7-2.2 2.2-2.2 3.7" />
+                    <circle cx="12" cy="17.2" r="0.8" fill="currentColor" stroke="none" />
+                  </svg>
+                </span>
+              </button>
             </div>
 
             {sourceChoice === 'has' && (
@@ -453,13 +500,14 @@ const [showWelcome, setShowWelcome] = useState(true);
                       <div className="source-action-title">תמונה מקורית</div>
                       <div className="source-action-sub">תמונה בודדת</div>
                     </div>
-<span className="source-action-icon" aria-hidden="true">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="3" y="4" width="18" height="16" rx="3" />
-    <circle cx="8.5" cy="9.5" r="1.5" />
-    <path d="m21 16-5-5-6 6-2-2-5 5" />
-  </svg>
-</span>                  </button>
+                    <span className="source-action-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="3" y="4" width="18" height="16" rx="3" />
+                        <circle cx="8.5" cy="9.5" r="1.5" />
+                        <path d="m21 16-5-5-6 6-2-2-5 5" />
+                      </svg>
+                    </span>
+                  </button>
 
                   <button
                     type="button"
@@ -470,12 +518,13 @@ const [showWelcome, setShowWelcome] = useState(true);
                       <div className="source-action-title">גלריה</div>
                       <div className="source-action-sub">תמונות מרובות</div>
                     </div>
-<span className="source-action-icon" aria-hidden="true">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="6" y="4" width="15" height="13" rx="2.5" />
-    <path d="M3 8v10.5A2.5 2.5 0 0 0 5.5 21H17" />
-  </svg>
-</span>                  </button>
+                    <span className="source-action-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="6" y="4" width="15" height="13" rx="2.5" />
+                        <path d="M3 8v10.5A2.5 2.5 0 0 0 5.5 21H17" />
+                      </svg>
+                    </span>
+                  </button>
 
                   <button
                     type="button"
@@ -486,12 +535,12 @@ const [showWelcome, setShowWelcome] = useState(true);
                       <div className="source-action-title">תיקייה</div>
                       <div className="source-action-sub">תיקיית תמונות</div>
                     </div>
-<span className="source-action-icon" aria-hidden="true">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-10Z" />
-  </svg>
-</span>                 
- </button>
+                    <span className="source-action-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-10Z" />
+                      </svg>
+                    </span>
+                  </button>
 
                   <button
                     type="button"
@@ -502,13 +551,13 @@ const [showWelcome, setShowWelcome] = useState(true);
                       <div className="source-action-title">קובץ ZIP</div>
                       <div className="source-action-sub">קובץ דחוס עם תמונות</div>
                     </div>
-<span className="source-action-icon" aria-hidden="true">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M6 3h9l4 4v14H6V3Z" />
-    <path d="M12 4v13" />
-    <path d="M10.5 7.5h3M10.5 11h3M10.5 14.5h3" />
-  </svg>
-</span>
+                    <span className="source-action-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M6 3h9l4 4v14H6V3Z" />
+                        <path d="M12 4v13" />
+                        <path d="M10.5 7.5h3M10.5 11h3M10.5 14.5h3" />
+                      </svg>
+                    </span>
                   </button>
                 </div>
 
@@ -555,8 +604,8 @@ const [showWelcome, setShowWelcome] = useState(true);
                   onChange={(e) => {
                     const files = Array.from(e.target.files || []);
                     e.target.value = '';
-if (files.length) onZip(files);              
-    }}
+                    if (files.length) onZip(files);
+                  }}
                 />
 
                 {!search && original?.preview && (
@@ -588,12 +637,22 @@ if (files.length) onZip(files);
 
             {progress && (
               <div className="bar" aria-label="התקדמות חיפוש בגלריה">
-                <i style={{ width: `${(100 * progress.done) / progress.total}%` }} />
+                <i
+                  style={{
+                    width: `${
+                      progress.combined
+                        ? progress.phase === 'scan'
+                          ? (80 * progress.done) / progress.total
+                          : 80 + (20 * progress.done) / progress.total
+                        : (100 * progress.done) / progress.total
+                    }%`,
+                  }}
+                />
               </div>
             )}
 
-{search && search.scanned > 0 && (
-              <Candidates result={search} selected={original} onSelect={setOriginal} />
+            {search && search.scanned > 0 && (
+              <Candidates result={search} selected={original} onSelect={onSelectCandidate} />
             )}
             {message && <p className="error">{message}</p>}
 
@@ -613,9 +672,8 @@ if (files.length) onZip(files);
           </section>
         )}
 
-        {step === 3 && fake && original && (
-          <section className="card">
-            <Result original={original.image} fake={fake.image} />
+{step === 3 && fake && original?.comparison && (          <section className="card">
+            <Result comparison={original.comparison} assessment={original.assessment} />
 
             <div className="btn-row">
               <button type="button" className="btn-secondary" onClick={() => goToStep(2)}>
@@ -655,7 +713,7 @@ if (files.length) onZip(files);
 
       {showWelcome && <WelcomeModal onClose={() => setShowWelcome(false)} />}
 
-        {showStep2AccessModal && (
+      {showStep2AccessModal && (
         <LocalAccessModal
           isMale={theme === 'male'}
           modeLabel={

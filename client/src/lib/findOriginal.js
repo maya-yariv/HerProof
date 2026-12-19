@@ -1,83 +1,89 @@
-// Search for the original image in the gallery.
-// Stage 1 (AI): a MobileNetV2 model turns each image into a vector of 1,280 numbers,
-//             and the images with the vectors closest to the fake are the candidates.
-// Stage 2 (comparison): the top 5 candidates are run through compare, and the likely original
-//             is the one with the largest part identical to the fake.
-//
-// TODO (Role 1): move the scan to a Web Worker so the page doesn't freeze.
-// TODO (Role 1): store vectors in IndexedDB so the next search is instant.
-// TODO (Role 1): try stronger models (CLIP / DINOv2) and compare on the test set.
-// TODO (Role 1): search inside the Instagram ZIP export (JSZip library).
+import { compareCandidates } from './compare.js';
 
-import * as ort from 'onnxruntime-web/wasm'; // wasm build only, no WebGPU
-import { decode, toCanvas } from './image.js';
-import { compare, findEdits } from './compare.js';
+// Keep the worker and pending request callbacks so searches can report progress and results.
+let worker;
+let modelReady;
+let nextSearchId = 0;
+const searches = new Map();
 
-// Vite serves the ONNX Runtime wasm files directly from node_modules
-import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
-import mjsUrl from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
+function startWorker() {
+  if (worker) return;
 
-ort.env.wasm.wasmPaths = { wasm: wasmUrl, mjs: mjsUrl };
-ort.env.wasm.numThreads = 1;
+  // Use a module worker so Vite can bundle its ONNX Runtime and WASM imports.
+  worker = new Worker(new URL('./worker-for_searching.js', import.meta.url), { type: 'module' });
+  modelReady = new Promise((resolve, reject) => {
+    worker.addEventListener('message', ({ data }) => {
+      // The worker sends this once the model is ready to accept a gallery scan.
+      if (data.type === 'ready') {
+        resolve();
+        return;
+      }
+      if (data.type === 'init-error') {
+        reject(new Error(data.message));
+        worker.terminate();
+        worker = null;
+        modelReady = null;
+        return;
+      }
 
-let sessionPromise = null;
+      const search = searches.get(data.id);
+      if (!search) return;
+      if (data.type === 'progress') {
+        search.onProgress(data.done, data.total);
+      } else if (data.type === 'result') {
+        searches.delete(data.id);
+        search.resolve(data);
+      } else if (data.type === 'error') {
+        searches.delete(data.id);
+        search.reject(new Error(data.message));
+      }
+    });
+    worker.addEventListener('error', (event) => {
+      const error = new Error(event.message || 'Image search worker failed');
+      reject(error);
+      for (const search of searches.values()) search.reject(error);
+      searches.clear();
+      worker = null;
+      modelReady = null;
+    });
+  });
+}
 
+/** Loads the image model in the background worker. */
 export function loadModel() {
-  if (!sessionPromise) {
-    sessionPromise = ort.InferenceSession.create('/model/feat_q.onnx', { executionProviders: ['wasm'] });
-  }
-  return sessionPromise;
+  startWorker();
+  return modelReady;
 }
 
-const MEAN = [0.485, 0.456, 0.406];
-const STD = [0.229, 0.224, 0.225];
-
-/** Turns an image into a normalized vector of length 1,280 */
-export async function embed(src) {
-  const session = await loadModel();
-  const size = 224;
-  const d = toCanvas(src, size, size).getContext('2d').getImageData(0, 0, size, size).data;
-  const input = new Float32Array(3 * size * size);
-  for (let i = 0; i < size * size; i++) {
-    for (let k = 0; k < 3; k++) input[k * size * size + i] = (d[i * 4 + k] / 255 - MEAN[k]) / STD[k];
-  }
-  const out = await session.run({ input: new ort.Tensor('float32', input, [1, 3, size, size]) });
-  const v = out[Object.keys(out)[0]].data;
-  let n = 0;
-  for (const x of v) n += x * x;
-  n = Math.sqrt(n) || 1;
-  return Float32Array.from(v, (x) => x / n);
+function searchInWorker(fakeFile, files, onProgress, topK) {
+  return new Promise((resolve, reject) => {
+    const id = ++nextSearchId;
+    searches.set(id, { resolve, reject, onProgress });
+    // File objects are structured-cloned to the worker; image bytes stay on this device.
+    worker.postMessage({ type: 'search', id, fakeFile, files, topK });
+  });
 }
-
-const dot = (a, b) => {
-  let s = 0;
-  for (let i = 0; i < a.length; i++) s += a[i] * b[i];
-  return s;
-};
 
 /**
- * Searches for the original of fake within a list of files.
- * onProgress(done, total) is called after each image.
- * Returns { candidates, best, seconds }
+ * Embeds gallery images in the search worker and compares the top candidates in the comparison worker.
  */
-export async function searchGallery(fake, files, onProgress = () => {}, topK = 5) {
+export async function searchGallery(fakeFile, files, {
+  onScanProgress = () => {},
+  onCompareProgress = () => {},
+  topK = 5,
+} = {}) {
   const t0 = performance.now();
-  const q = await embed(fake);
-  const items = [];
-  for (let i = 0; i < files.length; i++) {
-    try {
-      const image = await decode(files[i]);
-      const e = await embed(image);
-      items.push({ image, name: files[i].name || `תמונה ${i + 1}`, similarity: dot(q, e) });
-    } catch {
-      // Skip files that fail to open
-    }
-    onProgress(i + 1, files.length);
-    if (i % 4 === 3) await new Promise((r) => setTimeout(r, 0));
+  await loadModel();
+  const { candidates, scanned } = await searchInWorker(fakeFile, files, onScanProgress, topK);
+  const compared = await compareCandidates(fakeFile, candidates, onCompareProgress);
+
+  for (const summary of compared.summaries) {
+    const candidate = candidates[summary.index];
+    candidate.assessment = summary.assessment;
+    candidate.samePercent = summary.samePercent;
   }
-  items.sort((a, b) => b.similarity - a.similarity);
-  const candidates = items.slice(0, topK);
-  for (const c of candidates) c.samePercent = findEdits(compare(c.image, fake)).samePercent;
-  const best = candidates.reduce((a, b) => (b.samePercent > a.samePercent ? b : a), candidates[0]);
-  return { candidates, best, scanned: items.length, seconds: (performance.now() - t0) / 1000 };
+
+  const best = compared.bestIndex >= 0 ? candidates[compared.bestIndex] : null;
+  if (best) best.comparison = compared.comparison;
+  return { candidates, best, scanned, seconds: (performance.now() - t0) / 1000 };
 }
