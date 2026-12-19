@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import WelcomeModal from './components/WelcomeModal.jsx';
+import LocalAccessModal from './components/LocalAccessModal.jsx';
 import StepZeroGender from './components/StepZeroGender.jsx';
 import ImageDrop from './components/ImageDrop.jsx';
 import Candidates from './components/Candidates.jsx';
@@ -7,6 +8,7 @@ import Result from './components/Result.jsx';
 import NextSteps from './components/NextSteps.jsx';
 import { decode, thumbnail } from './lib/image.js';
 import { loadModel, searchGallery } from './lib/findOriginal.js';
+import JSZip from 'jszip';
 import StepOneFakeUpload from './components/StepOneFakeUpload.jsx';
 import TopBar from './components/TopBar.jsx';
 import HotlineFab from './components/HotlineFab.jsx';
@@ -85,8 +87,8 @@ const clearSavedStepFromTab = () => {
 
 export default function App() {
   const [theme, setTheme] = useState('female');
-  const [step, setStep] = useState(getSavedStep);
-  const [showWelcome, setShowWelcome] = useState(() => getSavedStep() === 0);
+  const [step, setStep] = useState(0);
+const [showWelcome, setShowWelcome] = useState(true);
   const [footerModal, setFooterModal] = useState(null);
 
   const [fake, setFake] = useState(null);
@@ -100,8 +102,19 @@ export default function App() {
   const [message, setMessage] = useState('');
 
   const [uploadSessionApproved, setUploadSessionApproved] = useState(false);
+  const [step2Approved, setStep2Approved] = useState(false);
+
+  const [sourceChoice, setSourceChoice] = useState(null); // 'has' | 'missing' | null
 
   const [originalBlurred, setOriginalBlurred] = useState(true);
+  const [activeSourceAction, setActiveSourceAction] = useState(null); // 'single' | 'gallery' | 'folder' | 'zip' | null
+  const [pendingSourceAction, setPendingSourceAction] = useState(null);
+  const [showStep2AccessModal, setShowStep2AccessModal] = useState(false);
+
+  const singleInputRef = useRef(null);
+  const galleryInputRef = useRef(null);
+  const folderInputRef = useRef(null);
+  const zipInputRef = useRef(null);
 
   const clearFake = () => {
     setFake(null);
@@ -111,26 +124,21 @@ export default function App() {
     setMessage('');
   };
 
-  const handleQuickExit = () => {
-    window.location.href = 'https://www.google.com';
-  };
+ const handleQuickExit = () => {
+  setUploadSessionApproved(false);
+  setStep2Approved(false);
+  clearSavedStepFromTab();
+  window.location.href = 'https://www.google.com';
+};
 
   useEffect(() => {
     saveStepToTab(step);
   }, [step]);
 
   useEffect(() => {
-    const handlePageShow = () => {
-      const restored = getSavedStep();
-      setStep(restored);
-      if (restored > 0) {
-        setShowWelcome(false);
-      }
-    };
-
-    window.addEventListener('pageshow', handlePageShow);
-    return () => window.removeEventListener('pageshow', handlePageShow);
+    clearSavedStepFromTab();
   }, []);
+
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -142,6 +150,60 @@ export default function App() {
       .catch((e) => setModelStatus(`לא נטען (${e.message})`));
   }, []);
 
+  useEffect(() => {
+    if (!folderInputRef.current) return;
+    folderInputRef.current.setAttribute('webkitdirectory', '');
+    folderInputRef.current.setAttribute('directory', '');
+  }, [step, sourceChoice]);
+
+  const hasStep2Access = uploadSessionApproved || step2Approved;
+
+  const triggerSourceInput = (action) => {
+    const map = {
+      single: singleInputRef.current,
+      gallery: galleryInputRef.current,
+      folder: folderInputRef.current,
+      zip: zipInputRef.current,
+    };
+    const input = map[action];
+    if (!input) return;
+    input.value = '';
+    input.click();
+  };
+
+  const openSourcePicker = (action) => {
+    setActiveSourceAction(action);
+    setMessage('');
+    if (hasStep2Access) {
+      triggerSourceInput(action);
+    } else {
+      setPendingSourceAction(action);
+      setShowStep2AccessModal(true);
+    }
+  };
+
+  const handleConfirmStep2Access = (rememberForSession) => {
+    const actionToRun = pendingSourceAction;
+    setPendingSourceAction(null);
+    setShowStep2AccessModal(false);
+
+    if (rememberForSession) {
+      setUploadSessionApproved(true);
+    }
+    setStep2Approved(true);
+
+    if (actionToRun) {
+      requestAnimationFrame(() => {
+        triggerSourceInput(actionToRun);
+      });
+    }
+  };
+
+  const handleCancelStep2Access = () => {
+    setPendingSourceAction(null);
+    setShowStep2AccessModal(false);
+  };
+
   const resetAll = () => {
     setFake(null);
     setOriginal(null);
@@ -150,10 +212,15 @@ export default function App() {
     setMessage('');
     setIsBlurred(true);
     setGalleryApproved(false);
-    setStep(0);
+    setSourceChoice(null);
+    setActiveSourceAction(null);
+    setPendingSourceAction(null);
+    setShowStep2AccessModal(false);
+    setStep2Approved(false);
     setUploadSessionApproved(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setStep(0);
     clearSavedStepFromTab();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const goToStep = (nextStep) => {
@@ -174,6 +241,10 @@ export default function App() {
 
   const onGallery = async (files) => {
     if (!files?.length) return;
+    if (!fake?.image) {
+      setMessage('יש להעלות קודם את התמונה שהופצה בשלב 1.');
+      return;
+    }
     setMessage('');
     setSearch(null);
     setProgress({ done: 0, total: files.length });
@@ -189,6 +260,68 @@ export default function App() {
       setMessage(`החיפוש נכשל: ${e.message}`);
     } finally {
       setProgress(null);
+    }
+  };
+
+  const ZIP_IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif', '.bmp'];
+
+  const getZipMime = (name) => {
+    const lower = (name || '').toLowerCase();
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    if (lower.endsWith('.gif')) return 'image/gif';
+    if (lower.endsWith('.heic')) return 'image/heic';
+    if (lower.endsWith('.heif')) return 'image/heif';
+    if (lower.endsWith('.bmp')) return 'image/bmp';
+    return 'image/*';
+  };
+
+  const onZip = async (files) => {
+    const zipFile = files?.[0];
+    if (!zipFile) return;
+
+    if (!fake?.image) {
+      setMessage('יש להעלות קודם את התמונה שהופצה בשלב 1.');
+      return;
+    }
+
+    setMessage('');
+    setSearch(null);
+    setProgress({ done: 0, total: 1 });
+
+    try {
+      const zip = await JSZip.loadAsync(zipFile);
+      const extracted = [];
+
+      for (const entry of Object.values(zip.files || {})) {
+        if (entry.dir) continue;
+        const normalized = entry.name.replace(/\\/g, '/');
+        if (normalized.startsWith('__MACOSX/') || normalized.split('/').some((p) => p.startsWith('.'))) {
+          continue;
+        }
+        const baseName = normalized.split('/').pop() || normalized;
+        const lower = baseName.toLowerCase();
+        if (!ZIP_IMAGE_EXTS.some((ext) => lower.endsWith(ext))) continue;
+
+        const blob = await entry.async('blob');
+        extracted.push(
+          new File([blob], baseName, {
+            type: blob.type || getZipMime(baseName),
+          })
+        );
+      }
+
+      if (!extracted.length) {
+        setProgress(null);
+        setMessage('לא נמצאו תמונות תקינות בתוך קובץ ה-ZIP.');
+        return;
+      }
+
+      await onGallery(extracted);
+    } catch {
+      setProgress(null);
+      setMessage('לא הצלחנו לפתוח את קובץ ה-ZIP. ודאי שהקובץ תקין ולא פגום.');
     }
   };
 
@@ -240,39 +373,218 @@ export default function App() {
             onBack={() => goToStep(0)}
             onNext={() => goToStep(2)}
             message={message}
-            sessionApproved={uploadSessionApproved}
+           sessionApproved={uploadSessionApproved}
             onApproveSession={() => setUploadSessionApproved(true)}
+            onError={setMessage}
           />
         )}
-
-        {step === 2 && (
+{step === 2 && (
           <section className="card">
             <h2>איפה נמצאת התמונה המקורית?</h2>
             <p className="quiet">
-              אם יש לך את התמונה המקורית — העלי אותה ישירות. אם לא, תוכלי לבחור תיקייה או עד 5 תמונות דומות ונמצא יחד את ההתאמה הטובה ביותר.
+              בחרי באפשרות המתאימה לך כדי שנוכל לבצע את ההשוואה:
             </p>
 
-            <div className="two" style={{ marginTop: 14 }}>
-  <ImageDrop
-    title="יש לי את התמונה המקורית"
-    subtitle="בחרי תמונה אחת להשוואה ישירה"
-    preview={!search ? original?.preview : null}
-    blurPreview
-    onLimitError={setMessage}
-    onFiles={onOriginal}
-    isBlurred={originalBlurred}
-onToggleBlur={() => setOriginalBlurred((b) => !b)}
-  />
-  <ImageDrop
-    title="חיפוש בגלריה / תיקייה"
-    subtitle="בחרי תיקייה שלמה או עד 5 תמונות דומות"
-    multiple
-    maxFiles={5}
-    onLimitError={setMessage}
-    onFiles={onGallery}
-  />
-</div>
-            
+           <div className="source-choice-grid" role="radiogroup" aria-label="בחירת מצב תמונה מקורית">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={sourceChoice === 'has'}
+                className={`source-choice-card ${sourceChoice === 'has' ? 'is-selected' : ''}`}
+                onClick={() => {
+                  setSourceChoice('has');
+                  setMessage('');
+                }}
+              >
+                <span className="source-radio-dot" aria-hidden="true">
+                  {sourceChoice === 'has' ? '✓' : ''}
+                </span>
+                <span className="source-choice-content">
+                  <div className="source-choice-title">יש לי את התמונה המקורית</div>
+                  <div className="source-choice-sub">להעלאת תמונת מקור או חיפוש בקבצים</div>
+                </span>
+<span className="source-choice-icon" aria-hidden="true">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <circle cx="8.5" cy="9.5" r="1.5" />
+    <path d="m21 16-5-5-6 6-2-2-5 5" />
+  </svg>
+</span>              </button>
+
+              <button
+                type="button"
+                role="radio"
+                aria-checked={sourceChoice === 'missing'}
+                className={`source-choice-card ${sourceChoice === 'missing' ? 'is-selected' : ''}`}
+                onClick={() => {
+                  setSourceChoice('missing');
+                  setActiveSourceAction(null);
+                  setOriginal(null);
+                  setSearch(null);
+                  setMessage('');
+                  goToStep(4);
+                }}
+              >
+                <span className="source-radio-dot" aria-hidden="true">
+                  {sourceChoice === 'missing' ? '✓' : ''}
+                </span>
+                <span className="source-choice-content">
+                  <div className="source-choice-title">אין לי את התמונה המקורית</div>
+                  <div className="source-choice-sub">מעבר ישיר לשלב 4: מה עושים עכשיו</div>
+                </span>
+<span className="source-choice-icon" aria-hidden="true">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="9" />
+    <path d="M9.8 9.3a2.3 2.3 0 0 1 4.4 1c0 1.7-2.2 2.2-2.2 3.7" />
+    <circle cx="12" cy="17.2" r="0.8" fill="currentColor" stroke="none" />
+  </svg>
+</span>              </button>
+            </div>
+
+            {sourceChoice === 'has' && (
+              <>
+                <h3 className="source-sub-heading">איך תרצי להעלות או לחפש את התמונה?</h3>
+
+                <div className="source-actions-grid" role="group" aria-label="בחירת אופן העלאה או חיפוש">
+                  <button
+                    type="button"
+                    className={`source-action-btn ${activeSourceAction === 'single' ? 'is-active' : ''}`}
+                    onClick={() => openSourcePicker('single')}
+                  >
+                    <div>
+                      <div className="source-action-title">תמונה מקורית</div>
+                      <div className="source-action-sub">תמונה בודדת</div>
+                    </div>
+<span className="source-action-icon" aria-hidden="true">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <circle cx="8.5" cy="9.5" r="1.5" />
+    <path d="m21 16-5-5-6 6-2-2-5 5" />
+  </svg>
+</span>                  </button>
+
+                  <button
+                    type="button"
+                    className={`source-action-btn ${activeSourceAction === 'gallery' ? 'is-active' : ''}`}
+                    onClick={() => openSourcePicker('gallery')}
+                  >
+                    <div>
+                      <div className="source-action-title">גלריה</div>
+                      <div className="source-action-sub">תמונות מרובות</div>
+                    </div>
+<span className="source-action-icon" aria-hidden="true">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="6" y="4" width="15" height="13" rx="2.5" />
+    <path d="M3 8v10.5A2.5 2.5 0 0 0 5.5 21H17" />
+  </svg>
+</span>                  </button>
+
+                  <button
+                    type="button"
+                    className={`source-action-btn ${activeSourceAction === 'folder' ? 'is-active' : ''}`}
+                    onClick={() => openSourcePicker('folder')}
+                  >
+                    <div>
+                      <div className="source-action-title">תיקייה</div>
+                      <div className="source-action-sub">תיקיית תמונות</div>
+                    </div>
+<span className="source-action-icon" aria-hidden="true">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-10Z" />
+  </svg>
+</span>                 
+ </button>
+
+                  <button
+                    type="button"
+                    className={`source-action-btn ${activeSourceAction === 'zip' ? 'is-active' : ''}`}
+                    onClick={() => openSourcePicker('zip')}
+                  >
+                    <div>
+                      <div className="source-action-title">קובץ ZIP</div>
+                      <div className="source-action-sub">קובץ דחוס עם תמונות</div>
+                    </div>
+<span className="source-action-icon" aria-hidden="true">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M6 3h9l4 4v14H6V3Z" />
+    <path d="M12 4v13" />
+    <path d="M10.5 7.5h3M10.5 11h3M10.5 14.5h3" />
+  </svg>
+</span>
+                  </button>
+                </div>
+
+                <input
+                  ref={singleInputRef}
+                  type="file"
+                  accept="image/*"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const files = Array.from(e.target.files || []);
+                    e.target.value = '';
+                    if (files.length) onOriginal(files);
+                  }}
+                />
+                <input
+                  ref={galleryInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const files = Array.from(e.target.files || []);
+                    e.target.value = '';
+                    if (files.length) onGallery(files);
+                  }}
+                />
+                <input
+                  ref={folderInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const files = Array.from(e.target.files || []);
+                    e.target.value = '';
+                    if (files.length) onGallery(files);
+                  }}
+                />
+                <input
+                  ref={zipInputRef}
+                  type="file"
+                  accept=".zip,application/zip,application/x-zip-compressed"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const files = Array.from(e.target.files || []);
+                    e.target.value = '';
+if (files.length) onZip(files);              
+    }}
+                />
+
+                {!search && original?.preview && (
+                  <div className="source-selected-strip">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <img
+                        src={original.preview}
+                        alt="תמונה מקורית שנבחרה"
+                        style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 10 }}
+                      />
+                      <div>
+                        <div style={{ fontWeight: 700 }}>תמונה מקורית נבחרה</div>
+                        <div className="quiet small">{original.name}</div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => openSourcePicker('single')}
+                    >
+                      החלפת תמונה
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
 
             {modelStatus.startsWith('לא נטען') && <p className="error">{modelStatus}</p>}
 
@@ -282,8 +594,9 @@ onToggleBlur={() => setOriginalBlurred((b) => !b)}
               </div>
             )}
 
-            {search && <Candidates result={search} selected={original} onSelect={setOriginal} />}
-
+{search && search.scanned > 0 && (
+              <Candidates result={search} selected={original} onSelect={setOriginal} />
+            )}
             {message && <p className="error">{message}</p>}
 
             <div className="btn-row">
@@ -344,6 +657,23 @@ onToggleBlur={() => setOriginalBlurred((b) => !b)}
       </footer>
 
       {showWelcome && <WelcomeModal onClose={() => setShowWelcome(false)} />}
+
+        {showStep2AccessModal && (
+        <LocalAccessModal
+          isMale={theme === 'male'}
+          modeLabel={
+            pendingSourceAction === 'folder'
+              ? 'תיקיית תמונות'
+              : pendingSourceAction === 'zip'
+              ? 'קובץ ZIP'
+              : pendingSourceAction === 'gallery'
+              ? 'קבצי תמונה'
+              : 'קובץ תמונה'
+          }
+          onCancel={handleCancelStep2Access}
+          onConfirm={handleConfirmStep2Access}
+        />
+      )}
 
       {footerModal && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setFooterModal(null)}>

@@ -3,23 +3,45 @@ import { thumbnail } from '../lib/image.js';
 
 export default function Candidates({ result, selected, onSelect }) {
   const { candidates, best, scanned, seconds } = result;
+  const shown = Array.isArray(candidates) ? candidates.slice(0, 5) : [];
+
   return (
     <section className="band">
-      <h2>התמונות הכי דומות</h2>
-      <p className="quiet">
-        נסרקו {scanned} תמונות ב-{seconds.toFixed(1)} שניות. המסגרת הצבעונית היא המקור הסביר. לחיצה על תמונה משווה אותה לזיוף.
+      <div className="candidates-header-row">
+        <h2 style={{ margin: 0 }}>התמונות הכי דומות שנמצאו</h2>
+        <span className="candidates-count-pill">{shown.length} תמונות</span>
+      </div>
+
+      <p className="quiet small">
+        נסרקו {scanned} תמונות ב-{Number(seconds || 0).toFixed(1)} שניות. המסגרת הצבעונית היא המקור הסביר. לחיצה על תמונה משווה אותה לזיוף.
       </p>
-      <div className="cands">
-        {candidates.map((c) => (
-          <button key={c.name} className={`cand${c === selected ? ' best' : ''}`} onClick={() => onSelect(c)}>
-            <img src={c.thumb || (c.thumb = thumbnail(c.image))} alt="" />
-            <div className="k">
-              <span>דמיון AI <b>{Math.round(Math.max(0, c.similarity) * 100)}%</b></span>
-              <span>זהות <b>{c.samePercent}%</b></span>
-            </div>
-            {c === best && <span className="tag">המקור הסביר</span>}
-          </button>
-        ))}
+
+      <div className="cands cands--five">
+        {shown.map((c, idx) => {
+          const matchPct = Math.round(Math.max(0, c.similarity ?? 0) * 100);
+          const isBest = c === best;
+          const isSelected = c === selected;
+
+          return (
+            <button
+              type="button"
+              key={`${c.name || 'img'}-${idx}`}
+              className={`cand${isSelected ? ' best' : ''}`}
+              onClick={() => onSelect(c)}
+            >
+              <div className="cand__thumb-wrap">
+                <img src={c.thumb || (c.thumb = thumbnail(c.image))} alt={c.name || `מועמדת ${idx + 1}`} />
+                <span className="cand__match-badge">{matchPct}% התאמה</span>
+              </div>
+
+              <div className="cand__filename">{c.name || `image_${idx + 1}`}</div>
+              <div className="cand__submeta">
+                זהות {c.samePercent ?? 0}% · AI {matchPct}%
+              </div>
+              {isBest && <span className="tag">המקור הסביר</span>}
+            </button>
+          );
+        })}
       </div>
     </section>
   );

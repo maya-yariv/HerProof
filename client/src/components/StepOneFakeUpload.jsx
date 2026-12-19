@@ -12,6 +12,7 @@ export default function StepOneFakeUpload({
   message,
   sessionApproved,
   onApproveSession,
+  onError,
 }) {
   const isMale = theme === 'male';
   const inputRef = useRef(null);
@@ -19,6 +20,34 @@ export default function StepOneFakeUpload({
   const [oneTimeApproved, setOneTimeApproved] = useState(false);
   const [pendingFiles, setPendingFiles] = useState(null);
   const [isOver, setIsOver] = useState(false);
+  const [localError, setLocalError] = useState('');
+
+const IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif', '.bmp'];
+
+const isSupportedImageFile = (file) => {
+  if (!file) return false;
+  if (file.type && file.type.startsWith('image/')) return true;
+  const lowerName = (file.name || '').toLowerCase();
+  return IMAGE_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
+};
+
+const reportFileError = (msg) => {
+  setLocalError(msg);
+  onError?.(msg);
+};
+
+const processFakeFiles = (files) => {
+  const list = Array.from(files || []);
+  if (!list.length) return;
+  const firstFile = list[0];
+  if (!isSupportedImageFile(firstFile)) {
+    reportFileError('קובץ אינו נתמך. ניתן להעלות קבצי תמונה בלבד (כגון JPG, JPEG, PNG, WEBP).');
+    return;
+  }
+  setLocalError('');
+  onError?.('');
+  onFiles(list);
+};
 
   const hasAccess = sessionApproved || oneTimeApproved;
 
@@ -38,18 +67,18 @@ export default function StepOneFakeUpload({
   };
 
   const handleConfirmAccess = (rememberForSession) => {
-    if (rememberForSession) {
-      onApproveSession();
-    } else {
-      setOneTimeApproved(true);
-    }
-
     const filesToProcess = pendingFiles;
     setPendingFiles(null);
     setShowAccessModal(false);
 
+    if (rememberForSession) {
+      onApproveSession?.(rememberForSession);
+    } else {
+      setOneTimeApproved(true);
+    }
+
     if (filesToProcess && filesToProcess.length > 0) {
-      onFiles(filesToProcess);
+      processFakeFiles(filesToProcess);
       if (!rememberForSession) {
         setOneTimeApproved(false);
       }
@@ -70,7 +99,7 @@ export default function StepOneFakeUpload({
   const handleInputChange = (e) => {
     const files = Array.from(e.target.files || []);
     if (files.length) {
-      onFiles(files);
+      processFakeFiles(files);
     }
     e.target.value = '';
     if (!sessionApproved) {
@@ -85,7 +114,7 @@ export default function StepOneFakeUpload({
     if (!files.length) return;
 
     if (hasAccess) {
-      onFiles(files);
+      processFakeFiles(files);
       if (!sessionApproved) {
         setOneTimeApproved(false);
       }
@@ -172,10 +201,21 @@ export default function StepOneFakeUpload({
         </div>
       )}
 
-      {message && <p className="error">{message}</p>}
-
+{(localError || message) && (
+  <p className="error" role="alert">
+    {localError || message}
+  </p>
+)}
       <div className="btn-row">
-        <button type="button" className="btn-secondary" onClick={onBack}>
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={() => {
+            setLocalError('');
+            onError?.('');
+            onBack?.();
+          }}
+        >
           → חזרה אחורה
         </button>
         <button type="button" className="btn-primary" disabled={!fake} onClick={onNext}>
