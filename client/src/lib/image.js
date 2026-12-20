@@ -6,9 +6,17 @@ export async function decode(file) {
   } catch {
     return await new Promise((resolve, reject) => {
       const im = new Image();
-      im.onload = () => resolve(im);
-      im.onerror = reject;
-      im.src = URL.createObjectURL(file);
+      const url = URL.createObjectURL(file);
+      const cleanup = () => URL.revokeObjectURL(url);
+      im.onload = () => {
+        cleanup();
+        resolve(im);
+      };
+      im.onerror = () => {
+        cleanup();
+        reject(new Error(`לא ניתן לפענח את קובץ התמונה "${file?.name || 'ללא שם'}".`));
+      };
+      im.src = url;
     });
   }
 }
@@ -31,6 +39,8 @@ export function toCanvas(src, w, h) {
 
 // Downscaled image for display (data URL)
 export function thumbnail(src, w = 300) {
-  const h = Math.round((w * heightOf(src)) / widthOf(src));
-  return toCanvas(src, w, h).toDataURL('image/jpeg', 0.82);
+const srcW = widthOf(src) || w;
+const srcH = heightOf(src) || w;
+const h = Math.max(1, Math.round((w * srcH) / srcW));
+return toCanvas(src, w, h).toDataURL('image/jpeg', 0.82);
 }
