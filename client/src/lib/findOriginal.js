@@ -57,10 +57,19 @@ export function loadModel() {
 
 function searchInWorker(fakeFile, files, onProgress, topK) {
   return new Promise((resolve, reject) => {
+    if (!worker) {
+      reject(new Error('Search worker is not initialized'));
+      return;
+    }
     const id = ++nextSearchId;
     searches.set(id, { resolve, reject, onProgress });
-    // File objects are structured-cloned to the worker; image bytes stay on this device.
-    worker.postMessage({ type: 'search', id, fakeFile, files, topK });
+    try {
+      // File objects are structured-cloned to the worker; image bytes stay on this device.
+      worker.postMessage({ type: 'search', id, fakeFile, files, topK });
+    } catch (error) {
+      searches.delete(id);
+      reject(error);
+    }
   });
 }
 
@@ -77,11 +86,12 @@ export async function searchGallery(fakeFile, files, {
   const { candidates, scanned } = await searchInWorker(fakeFile, files, onScanProgress, topK);
   const compared = await compareCandidates(fakeFile, candidates, onCompareProgress);
 
-  for (const summary of compared.summaries) {
-    const candidate = candidates[summary.index];
-    candidate.assessment = summary.assessment;
-    candidate.samePercent = summary.samePercent;
-  }
+for (const summary of compared?.summaries || []) {
+  const candidate = candidates?.[summary.index];
+  if (!candidate) continue;
+  candidate.assessment = summary.assessment;
+  candidate.samePercent = summary.samePercent;
+}
 
   const best = compared.bestIndex >= 0 ? candidates[compared.bestIndex] : null;
   if (best) best.comparison = compared.comparison;

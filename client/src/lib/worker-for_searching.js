@@ -31,8 +31,11 @@ async function embed(image) {
   }
 
   const output = await session.run({ input: new ort.Tensor('float32', input, [1, 3, SIZE, SIZE]) });
-  const vector = output[Object.keys(output)[0]].data;
-  let norm = 0;
+const outputKey = Object.keys(output || {})[0];
+const vector = outputKey ? output[outputKey]?.data : null;
+if (!vector || !vector.length) {
+  throw new Error('Model did not return a valid embedding vector');
+}  let norm = 0;
   for (const value of vector) norm += value * value;
   norm = Math.sqrt(norm) || 1;
   return Float32Array.from(vector, (value) => value / norm);
@@ -56,8 +59,7 @@ async function search({ id, fakeFile, files, topK }) {
     fakeImage.close();
     fakeImage = null;
 
-    const limit = Math.max(1, Math.floor(topK));
-    for (let i = 0; i < files.length; i++) {
+const limit = Number.isFinite(topK) ? Math.max(1, Math.floor(topK)) : 5;    for (let i = 0; i < files.length; i++) {
       let image;
       try {
         image = await createImageBitmap(files[i]);

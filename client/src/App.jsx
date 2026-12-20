@@ -40,9 +40,8 @@ const SESSION_STEP_KEY = 'herproof_current_step';
 const STEP_NAME_PREFIX = 'HERPROOF_STEP:';
 
 const normalizeStep = (parsed) => {
-  if (!Number.isInteger(parsed) || parsed <= 0) return 0;
-  if (parsed === 0) return 0;
-  return 1;
+  if (!Number.isInteger(parsed) || parsed <= 0 || parsed > 4) return 0;
+  return parsed;
 };
 
 const getSavedStep = () => {
@@ -88,6 +87,9 @@ export default function App() {
   const [showWelcome, setShowWelcome] = useState(true);
   const [footerModal, setFooterModal] = useState(null);
 
+  //הוספתי
+  const [step4BackTarget, setStep4BackTarget] = useState(3);
+
   const [fake, setFake] = useState(null);
   const [isBlurred, setIsBlurred] = useState(true);
   const [galleryApproved, setGalleryApproved] = useState(false);
@@ -106,10 +108,122 @@ export default function App() {
   const [originalBlurred, setOriginalBlurred] = useState(true);
   const [activeSourceAction, setActiveSourceAction] = useState(null);
   const [pendingSourceAction, setPendingSourceAction] = useState(null);
-  const [showStep2AccessModal, setShowStep2AccessModal] = useState(false);
+const [showStep2AccessModal, setShowStep2AccessModal] = useState(false);
+const [dragTarget, setDragTarget] = useState(null);
+const [pendingDrop, setPendingDrop] = useState(null);
 
-  const singleInputRef = useRef(null);
-  const galleryInputRef = useRef(null);
+const DROP_IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif', '.bmp'];
+
+const isDroppedImage = (file) => {
+  if (!file) return false;
+  if (file.type && file.type.startsWith('image/')) return true;
+  const lower = (file.name || '').toLowerCase();
+  return DROP_IMAGE_EXTS.some((ext) => lower.endsWith(ext));
+};
+
+const isDroppedZip = (file) => {
+  if (!file) return false;
+  const lower = (file.name || '').toLowerCase();
+  return lower.endsWith('.zip') || file.type === 'application/zip' || file.type === 'application/x-zip-compressed';
+};
+
+const readEntryFiles = (entry) =>
+  new Promise((resolve) => {
+    if (entry.isFile) {
+      entry.file((file) => resolve([file]), () => resolve([]));
+      return;
+    }
+    if (entry.isDirectory) {
+      const reader = entry.createReader();
+      const all = [];
+      const readBatch = () => {
+        reader.readEntries(async (entries) => {
+          if (!entries.length) {
+            resolve(all);
+            return;
+          }
+          const nested = await Promise.all(entries.map(readEntryFiles));
+          for (const list of nested) all.push(...list);
+          readBatch();
+        }, () => resolve(all));
+      };
+      readBatch();
+      return;
+    }
+    resolve([]);
+  });
+
+const collectDroppedFiles = async (dataTransfer, action) => {
+  const items = Array.from(dataTransfer?.items || []);
+  const entries = items
+    .map((item) => item.webkitGetAsEntry?.())
+    .filter(Boolean);
+
+  let files = [];
+  if (entries.length) {
+    const nested = await Promise.all(entries.map(readEntryFiles));
+    files = nested.flat();
+  } else {
+    files = Array.from(dataTransfer?.files || []);
+  }
+
+ if (action === 'single') {
+  const imageFiles = files.filter(isDroppedImage);
+  if (imageFiles.length > 1) {
+    return { tooManySingle: true, count: imageFiles.length };
+  }
+  return imageFiles;
+}
+
+  if (action === 'zip') {
+    return files.filter(isDroppedZip).slice(0, 1);
+  }
+if (action === 'folder') {
+  const hasZip = files.some(isDroppedZip);
+  const imageFiles = files.filter(isDroppedImage);
+  if (hasZip && !imageFiles.length) {
+    return { folderZipNotAllowed: true };
+  }
+  if (!imageFiles.length && files.length > 0) {
+    return { folderUnsupportedFile: true };
+  }
+  return imageFiles;
+}
+
+return files.filter(isDroppedImage);
+};
+
+const dispatchDroppedFiles = async (action, files) => {
+  if (files?.tooManySingle) {
+  setMessage('ניתן להעלות תמונה אחת בלבד לתמונה המקורית. אם יש כמה תמונות, העלי אותן ל„גלריה“ או ל„תיקייה“.');
+  return;
+}
+if (files?.folderZipNotAllowed) {
+  setMessage('ניתן להעלות קובצי תיקייה בלבד — לא ניתן להעלות קובץ ZIP לכאן. להעלאת ZIP השתמשי בכפתור „קובץ ZIP“.');
+  return;
+}
+if (files?.folderUnsupportedFile) {
+  setMessage('ניתן להעלות קובצי תיקייה עם תמונות בלבד (למשל PDF או מסמכים אינם נתמכים).');
+  return;
+}
+if (!files?.length) {
+      setMessage(
+      action === 'zip'
+        ? 'לא נמצא קובץ ZIP תקין בגרירה.'
+        : 'לא נמצאו קבצי תמונה תקינים בגרירה.'
+    );
+    return;
+  }
+  if (action === 'single') {
+    await onOriginal([files[0]]);
+  } else if (action === 'zip') {
+    await onZip([files[0]]);
+  } else {
+    await onGallery(files);
+  }
+};
+const singleInputRef = useRef(null);
+const galleryInputRef = useRef(null);
   const folderInputRef = useRef(null);
   const zipInputRef = useRef(null);
 
@@ -128,13 +242,9 @@ export default function App() {
     window.location.href = 'https://www.google.com';
   };
 
-  useEffect(() => {
-    saveStepToTab(step);
-  }, [step]);
-
-  useEffect(() => {
-    clearSavedStepFromTab();
-  }, []);
+useEffect(() => {
+  clearSavedStepFromTab();
+}, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -178,27 +288,31 @@ export default function App() {
     }
   };
 
-  const handleConfirmStep2Access = (rememberForSession) => {
-    const actionToRun = pendingSourceAction;
-    setPendingSourceAction(null);
-    setShowStep2AccessModal(false);
+ const handleConfirmStep2Access = (rememberForSession) => {
+  const actionToRun = pendingSourceAction;
+  const dropToRun = pendingDrop;
+  setPendingSourceAction(null);
+  setPendingDrop(null);
+  setShowStep2AccessModal(false);
+  setUploadSessionApproved(rememberForSession);
 
-    if (rememberForSession) {
-      setUploadSessionApproved(true);
-    }
-    setStep2Approved(true);
+  if (dropToRun) {
+    dispatchDroppedFiles(dropToRun.action, dropToRun.files);
+    return;
+  }
 
-    if (actionToRun) {
-      requestAnimationFrame(() => {
-        triggerSourceInput(actionToRun);
-      });
-    }
-  };
+  if (actionToRun) {
+    requestAnimationFrame(() => {
+      triggerSourceInput(actionToRun);
+    });
+  }
+};
 
-  const handleCancelStep2Access = () => {
-    setPendingSourceAction(null);
-    setShowStep2AccessModal(false);
-  };
+const handleCancelStep2Access = () => {
+  setPendingSourceAction(null);
+  setPendingDrop(null);
+  setShowStep2AccessModal(false);
+};
 
   const resetAll = () => {
     setFake(null);
@@ -211,7 +325,9 @@ export default function App() {
     setSourceChoice(null);
     setActiveSourceAction(null);
     setPendingSourceAction(null);
-    setShowStep2AccessModal(false);
+setPendingDrop(null);
+setDragTarget(null);
+setShowStep2AccessModal(false);
     setStep2Approved(false);
     setUploadSessionApproved(false);
     setStep(0);
@@ -235,18 +351,26 @@ export default function App() {
     setMessage('');
   };
 
-  const onGallery = async (files) => {
+ const onGallery = async (files) => {
     if (!files?.length) return;
     if (!fake?.file) {
       setMessage('יש להעלות קודם את התמונה שהופצה בשלב 1.');
       return;
     }
+    const seen = new Set();
+    const uniqueFiles = Array.from(files).filter((file) => {
+      const key = `${file.webkitRelativePath || file.name}|${file.size}|${file.lastModified}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    if (!uniqueFiles.length) return;
     setMessage('');
     setSearch(null);
     setOriginal(null);
-    setProgress({ phase: 'scan', combined: true, done: 0, total: files.length });
+setProgress({ done: 0, total: 1 });
     try {
-      const res = await searchGallery(fake.file, files, {
+      const res = await searchGallery(fake.file, uniqueFiles, {
         onScanProgress: (done, total) => setProgress({ phase: 'scan', combined: true, done, total }),
         onCompareProgress: (done, total) => setProgress({ phase: 'compare', combined: true, done, total }),
       });
@@ -288,6 +412,7 @@ export default function App() {
 
     setMessage('');
     setSearch(null);
+    setOriginal(null);
     setProgress({ done: 0, total: 1 });
 
     try {
@@ -325,8 +450,12 @@ export default function App() {
     }
   };
 
-  const onOriginal = async ([file]) => {
+ const onOriginal = async ([file]) => {
     if (!file) return;
+    if (!fake?.file) {
+      setMessage('יש להעלות קודם את התמונה שהופצה בשלב 1.');
+      return;
+    }
     const im = await decode(file);
     setSearch(null);
     setOriginal(null);
@@ -436,6 +565,7 @@ export default function App() {
                 className={`source-choice-card ${sourceChoice === 'has' ? 'is-selected' : ''}`}
                 onClick={() => {
                   setSourceChoice('has');
+                  setStep4BackTarget(3);
                   setMessage('');
                 }}
               >
@@ -466,6 +596,7 @@ export default function App() {
                   setOriginal(null);
                   setSearch(null);
                   setMessage('');
+                  setStep4BackTarget(2);
                   goToStep(4);
                 }}
               >
@@ -490,76 +621,97 @@ export default function App() {
               <>
                 <h3 className="source-sub-heading">איך תרצי להעלות או לחפש את התמונה?</h3>
 
-                <div className="source-actions-grid" role="group" aria-label="בחירת אופן העלאה או חיפוש">
-                  <button
-                    type="button"
-                    className={`source-action-btn ${activeSourceAction === 'single' ? 'is-active' : ''}`}
-                    onClick={() => openSourcePicker('single')}
-                  >
-                    <div>
-                      <div className="source-action-title">תמונה מקורית</div>
-                      <div className="source-action-sub">תמונה בודדת</div>
-                    </div>
-                    <span className="source-action-icon" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                        <rect x="3" y="4" width="18" height="16" rx="3" />
-                        <circle cx="8.5" cy="9.5" r="1.5" />
-                        <path d="m21 16-5-5-6 6-2-2-5 5" />
-                      </svg>
-                    </span>
-                  </button>
+ <div className="source-actions-grid" role="group" aria-label="בחירת אופן העלאה או חיפוש">
+  {[
+    { id: 'single', title: 'תמונה מקורית', sub: 'תמונה בודדת' },
+    { id: 'gallery', title: 'גלריה', sub: 'תמונות מרובות' },
+    { id: 'folder', title: 'תיקייה', sub: 'תיקיית תמונות' },
+    { id: 'zip', title: 'קובץ ZIP', sub: 'קובץ דחוס עם תמונות' },
+  ].map((item) => (
+    <button
+      key={item.id}
+      type="button"
+      className={`source-action-btn ${activeSourceAction === item.id ? 'is-active' : ''} ${dragTarget === item.id ? 'over' : ''}`}
+      onClick={() => openSourcePicker(item.id)}
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (dragTarget !== item.id) setDragTarget(item.id);
+      }}
+      onDragLeave={() => {
+        if (dragTarget === item.id) setDragTarget(null);
+      }}
+      onDrop={async (e) => {
+        e.preventDefault();
+        setDragTarget(null);
+        setActiveSourceAction(item.id);
+        setMessage('');
+     
+        const dropped = await collectDroppedFiles(e.dataTransfer, item.id);
+if (dropped?.tooManySingle) {
+  setMessage('ניתן להעלות תמונה אחת בלבד לתמונה המקורית. אם יש כמה תמונות, העלי אותן לגלריה או לתיקייה.');
+  return;
+}
+if (dropped?.folderZipNotAllowed) {
+  setMessage('ניתן להעלות קובצי תיקייה בלבד — לא ניתן להעלות קובץ ZIP לכאן. להעלאת ZIP השתמשי בכפתור קובץ ZIP.');
+  return;
+}
+if (dropped?.folderUnsupportedFile) {
+  setMessage('ניתן להעלות קובצי תיקייה עם תמונות בלבד');
+  return;
 
-                  <button
-                    type="button"
-                    className={`source-action-btn ${activeSourceAction === 'gallery' ? 'is-active' : ''}`}
-                    onClick={() => openSourcePicker('gallery')}
-                  >
-                    <div>
-                      <div className="source-action-title">גלריה</div>
-                      <div className="source-action-sub">תמונות מרובות</div>
-                    </div>
-                    <span className="source-action-icon" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                        <rect x="6" y="4" width="15" height="13" rx="2.5" />
-                        <path d="M3 8v10.5A2.5 2.5 0 0 0 5.5 21H17" />
-                      </svg>
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`source-action-btn ${activeSourceAction === 'folder' ? 'is-active' : ''}`}
-                    onClick={() => openSourcePicker('folder')}
-                  >
-                    <div>
-                      <div className="source-action-title">תיקייה</div>
-                      <div className="source-action-sub">תיקיית תמונות</div>
-                    </div>
-                    <span className="source-action-icon" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-10Z" />
-                      </svg>
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`source-action-btn ${activeSourceAction === 'zip' ? 'is-active' : ''}`}
-                    onClick={() => openSourcePicker('zip')}
-                  >
-                    <div>
-                      <div className="source-action-title">קובץ ZIP</div>
-                      <div className="source-action-sub">קובץ דחוס עם תמונות</div>
-                    </div>
-                    <span className="source-action-icon" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M6 3h9l4 4v14H6V3Z" />
-                        <path d="M12 4v13" />
-                        <path d="M10.5 7.5h3M10.5 11h3M10.5 14.5h3" />
-                      </svg>
-                    </span>
-                  </button>
-                </div>
+}
+const files = dropped;
+if (!files.length) {
+  setMessage(
+    item.id === 'zip'
+      ? 'לא נמצא קובץ ZIP תקין בגרירה.'
+      : 'קובץ אינו נתמך. ניתן להעלות קבצי תמונה בלבד (כגון JPG, JPEG, PNG, WEBP).'
+  );
+  return;
+}
+        if (hasStep2Access) {
+          await dispatchDroppedFiles(item.id, files);
+        } else {
+          setPendingSourceAction(item.id);
+          setPendingDrop({ action: item.id, files });
+          setShowStep2AccessModal(true);
+        }
+      }}
+    >
+      <div>
+        <div className="source-action-title">{item.title}</div>
+        <div className="source-action-sub">{item.sub}</div>
+      </div>
+      <span className="source-action-icon" aria-hidden="true">
+        {item.id === 'single' && (
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="3" />
+            <circle cx="8.5" cy="9.5" r="1.5" />
+            <path d="m21 16-5-5-6 6-2-2-5 5" />
+          </svg>
+        )}
+        {item.id === 'gallery' && (
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="6" y="4" width="15" height="13" rx="2.5" />
+            <path d="M3 8v10.5A2.5 2.5 0 0 0 5.5 21H17" />
+          </svg>
+        )}
+        {item.id === 'folder' && (
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-10Z" />
+          </svg>
+        )}
+        {item.id === 'zip' && (
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M6 3h9l4 4v14H6V3Z" />
+            <path d="M12 4v13" />
+            <path d="M10.5 7.5h3M10.5 11h3M10.5 14.5h3" />
+          </svg>
+        )}
+      </span>
+    </button>
+  ))}
+</div>
 
                 <input
                   ref={singleInputRef}
@@ -639,13 +791,16 @@ export default function App() {
               <div className="bar" aria-label="התקדמות חיפוש בגלריה">
                 <i
                   style={{
-                    width: `${
-                      progress.combined
-                        ? progress.phase === 'scan'
-                          ? (80 * progress.done) / progress.total
-                          : 80 + (20 * progress.done) / progress.total
-                        : (100 * progress.done) / progress.total
-                    }%`,
+                    width: `${(() => {
+  const total = Math.max(1, Number(progress.total) || 1);
+  const done = Math.max(0, Math.min(total, Number(progress.done) || 0));
+  const pct = progress.combined
+    ? progress.phase === 'scan'
+      ? (80 * done) / total
+      : 80 + (20 * done) / total
+    : (100 * done) / total;
+  return Math.max(0, Math.min(100, pct));
+})()}%`,
                   }}
                 />
               </div>
@@ -671,28 +826,42 @@ export default function App() {
             </div>
           </section>
         )}
+{step === 3 && (
+  <section className="card">
+    {fake && original?.comparison ? (
+      <>
+        <Result comparison={original.comparison} assessment={original.assessment} />
 
-{step === 3 && fake && original?.comparison && (          <section className="card">
-            <Result comparison={original.comparison} assessment={original.assessment} />
-
-            <div className="btn-row">
-              <button type="button" className="btn-secondary" onClick={() => goToStep(2)}>
-                → חזרה לבחירת תמונת מקור
-              </button>
-              <button type="button" className="btn-primary" onClick={() => goToStep(4)}>
-                מה אפשר לעשות עכשיו ←
-              </button>
-            </div>
-          </section>
-        )}
+        <div className="btn-row">
+          <button type="button" className="btn-secondary" onClick={() => goToStep(2)}>
+            → חזרה לבחירת תמונת מקור
+          </button>
+          <button type="button" className="btn-primary" onClick={() => goToStep(4)}>
+            מה אפשר לעשות עכשיו ←
+          </button>
+        </div>
+      </>
+    ) : (
+      <>
+        <p className="vt">אין נתוני השוואה להצגה</p>
+        <p className="quiet">חזרי לשלב 2 ובחרי תמונה מקורית או סריקה להשוואה.</p>
+        <div className="btn-row">
+          <button type="button" className="btn-secondary" onClick={() => goToStep(2)}>
+            → חזרה לבחירת תמונת מקור
+          </button>
+        </div>
+      </>
+    )}
+  </section>
+)}
 
         {step === 4 && (
           <section className="card">
             <NextSteps onReset={resetAll} />
 
             <div className="btn-row">
-              <button type="button" className="btn-secondary" onClick={() => goToStep(3)}>
-                → חזרה לתוצאות ולהוכחה
+              <button type="button" className="btn-secondary" onClick={() => goToStep(step4BackTarget)}>
+                {step4BackTarget === 2 ? '→ חזרה לבחירת תמונת מקור' : '→ חזרה לתוצאות ולהוכחה'}
               </button>
               <button type="button" className="btn-primary" onClick={resetAll}>
                 ניקוי מלא ובדיקת תמונה חדשה

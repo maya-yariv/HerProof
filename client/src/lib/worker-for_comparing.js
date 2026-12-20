@@ -89,11 +89,17 @@ async function compareAll({ id, fakeFile, candidates }) {
       releaseComparison(bestResult);
     }
     self.postMessage({ type: 'all-compared', id, summaries, bestIndex, comparison }, transfer);
-  } catch (error) {
-    releaseComparison(bestResult);
-    for (const candidate of candidates) candidate.image.close();
-    self.postMessage({ type: 'compare-error', id, message: error.message || 'Image comparison failed' });
-  } finally {
+} catch (error) {
+  releaseComparison(bestResult);
+  for (const candidate of candidates) {
+    try {
+      candidate.image?.close?.();
+    } catch {
+      // כבר נסגר או לא זמין
+    }
+  }
+  self.postMessage({ type: 'compare-error', id, message: error.message || 'Image comparison failed' });
+}finally {
     fakeImage?.close();
   }
 }

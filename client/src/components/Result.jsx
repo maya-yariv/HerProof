@@ -20,7 +20,7 @@ export default function Result({ comparison: L, assessment }) {
       dateStr,
       timeStr,
     };
-  }, [L, assessment]);
+}, [L, assessment?.isSource]);
 
   const edits = useMemo(() => {
     if (!L) return null;
@@ -32,7 +32,7 @@ export default function Result({ comparison: L, assessment }) {
     return makeProof(L, { ...edits, samePercent: assessment.samePercent });
   }, [L, edits, assessment]);
 
-  useEffect(() => {
+useEffect(() => {
     if (!L || !edits) return;
     for (const [ref, src, paint] of [[refA, L.cA, false], [refB, L.cB, true]]) {
       const c = ref.current;
@@ -40,6 +40,7 @@ export default function Result({ comparison: L, assessment }) {
       c.width = L.W;
       c.height = L.H;
       const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, c.width, c.height);
       ctx.drawImage(src, 0, 0);
       // No overlay when this isn't the source: the marked areas would be meaningless
       if (paint && assessment?.isSource) paintEdits(ctx, L, edits.mask, cover);
@@ -70,21 +71,16 @@ export default function Result({ comparison: L, assessment }) {
 
       <h2 className="no-print" style={{ marginBottom: 14 }}>בדיקה והוכחה: ממצאי השוואה</h2>
 
-      <div className="verdict">
+    <div className={`verdict${assessment.isSource ? '' : ' verdict--no-source'}`}>
         {assessment.isSource && (
           <div className="big">
             {head.value}%
             <small>{head.label}</small>
           </div>
         )}
-        <div>
+        <div className="verdict__copy">
           <p className="vt">{title}</p>
           <p className="quiet">{body}</p>
-          {assessment.isSource && (
-            <p className="quiet small" style={{ marginTop: 6 }}>
-              פירוט אזור העריכה: זוהתה עריכה מקומית ב-<b>{editedPercent}%</b> משטח התמונה.
-            </p>
-          )}
         </div>
       </div>
 
@@ -118,33 +114,35 @@ export default function Result({ comparison: L, assessment }) {
         </div>
       )}
 
-      <div className="report-summary-card">
-        {proof && (
-          <img
-            src={proof}
-            alt="תמונת הוכחה"
-            className="report-summary-thumb"
-          />
-        )}
-        <div className="report-summary-body">
-          <div className="report-summary-title">דוח בדיקה מס&apos; {reportMeta.id}</div>
-          <div className="quiet small">
-            מועד הפקה: {reportMeta.dateStr}, {reportMeta.timeStr} · עיבוד מקומי בדפדפן
-          </div>
-          <p className="report-disclaimer">
-            הבהרה: דוח זה הופק באופן אוטומטי ואינו מהווה חוות דעת משפטית, מקצועית או עדות פורנזית מוסמכת, ואינו מחליף חוות דעת של בית משפט.
-          </p>
-          <div className="no-print" style={{ marginTop: 12 }}>
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={() => window.print()}
-            >
-              הורדת דוח מפורט (PDF)
-            </button>
+     {assessment.isSource && (
+        <div className="report-summary-card">
+          {proof && (
+            <img
+              src={proof}
+              alt="תמונת הוכחה"
+              className="report-summary-thumb"
+            />
+          )}
+          <div className="report-summary-body">
+            <div className="report-summary-title">דוח בדיקה מס&apos; {reportMeta.id}</div>
+            <div className="quiet small">
+              מועד הפקה: {reportMeta.dateStr}, {reportMeta.timeStr} · עיבוד מקומי בדפדפן
+            </div>
+            <p className="report-disclaimer">
+              הבהרה: דוח זה הופק באופן אוטומטי ואינו מהווה חוות דעת משפטית, מקצועית או עדות פורנזית מוסמכת, ואינו מחליף חוות דעת של בית משפט.
+            </p>
+            <div className="no-print" style={{ marginTop: 12 }}>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => window.print()}
+              >
+                הורדת דוח מפורט (PDF)
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }

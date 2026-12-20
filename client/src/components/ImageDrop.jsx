@@ -80,11 +80,15 @@ const extractImagesFromZip = async (zipFile) => {
   return extracted;
 };
 
-  useEffect(() => {
-  if (!dirInputRef.current) return;
-  dirInputRef.current.setAttribute('webkitdirectory', '');
-  dirInputRef.current.setAttribute('directory', '');
-}, []);
+useEffect(() => {
+    if (fileInputRef.current) {
+      fileInputRef.current.removeAttribute('webkitdirectory');
+      fileInputRef.current.removeAttribute('directory');
+    }
+    if (!dirInputRef.current) return;
+    dirInputRef.current.setAttribute('webkitdirectory', '');
+    dirInputRef.current.setAttribute('directory', '');
+  }, []);
 
   
 const processSelectedFiles = async (list) => {
@@ -132,16 +136,6 @@ const processSelectedFiles = async (list) => {
   onFiles(images);
 };
 
-useEffect(() => {
-    if (fileInputRef.current) {
-      fileInputRef.current.removeAttribute('webkitdirectory');
-      fileInputRef.current.removeAttribute('directory');
-    }
-    if (!dirInputRef.current) return;
-    dirInputRef.current.setAttribute('webkitdirectory', '');
-    dirInputRef.current.setAttribute('directory', '');
-  }, []);
-
   const triggerFileDialog = (forceDirectory = false) => {
     const openDir = Boolean(forceDirectory);
     const targetInput = openDir ? dirInputRef.current : fileInputRef.current;
@@ -171,13 +165,14 @@ useEffect(() => {
     setOneTimeApproved(true);
   }
 
-  if (filesToProcess && filesToProcess.length > 0) {
-    processSelectedFiles(filesToProcess);
+ if (filesToProcess && filesToProcess.length > 0) {
+  processSelectedFiles(filesToProcess).finally(() => {
     if (!rememberForSession) {
       setOneTimeApproved(false);
     }
-    return;
-  }
+  });
+  return;
+}
 
   requestAnimationFrame(() => {
     triggerFileDialog(shouldOpenDir);

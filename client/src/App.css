@@ -553,6 +553,24 @@ h2 {
   border: 1px solid var(--line);
   border-radius: 18px;
   padding: 20px;
+  direction: rtl;
+  text-align: right;
+}
+
+.verdict--no-source {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.verdict__copy {
+  max-width: 72ch;
+}
+
+.verdict__copy .vt {
+  text-wrap: balance;
+}
+
+.verdict__copy .quiet {
+  line-height: 1.7;
 }
 
 .big {
@@ -587,9 +605,15 @@ h2 {
   margin: 0;
 }
 
+.pair figure {
+  display: flex;
+  flex-direction: column;
+}
+
 .pair canvas {
   width: 100%;
-  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
   border-radius: 14px;
   display: block;
   background: var(--panel);
@@ -1165,10 +1189,6 @@ a:focus-visible {
 .accessibility-panel :focus-visible {
   outline: 3px solid #0a70c2;
   outline-offset: 3px;
-}
-
-.main-container {
-  flex: 1;
 }
 
 .footer {
@@ -1986,8 +2006,9 @@ html[data-a11y-links='true'] .app-shell a.button {
   .topbar,
   .stepper,
   .footer,
-  .hotline-fab,
-  .btn-row,
+.chat-widget,
+  .accessibility-widget,
+    .btn-row,
   .no-print {
     display: none !important;
   }

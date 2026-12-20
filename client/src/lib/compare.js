@@ -64,13 +64,30 @@ export function loadComparisonWorker() {
 
 function send(type, payload, images, onProgress) {
   return new Promise((resolve, reject) => {
+    if (!worker) {
+      images.forEach((image) => {
+        try {
+          image?.close?.();
+        } catch {
+          // כבר נסגר
+        }
+      });
+      reject(new Error('Comparison worker is not initialized'));
+      return;
+    }
     const id = ++nextId;
     pending.set(id, { resolve, reject, onProgress });
     try {
       worker.postMessage({ type, id, ...payload }, images);
     } catch (error) {
       pending.delete(id);
-      images.forEach((image) => image.close());
+      images.forEach((image) => {
+        try {
+          image?.close?.();
+        } catch {
+          // כבר נסגר
+        }
+      });
       reject(error);
     }
   });
