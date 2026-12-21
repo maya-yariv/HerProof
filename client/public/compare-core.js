@@ -14,9 +14,6 @@ const heightOf = (image) => image.naturalHeight || image.height;
 // 1. Alignment: aligns the images using OpenCV.js feature matching (with a scale/translation fallback).
 // 2. Block comparison: compares the images in 8x8 pixel blocks.
 // 3. Noise filtering: removes small, isolated difference regions.
-//
-// TODO (Role 2): Replace the diff metric with SSIM for better resilience to WhatsApp compression.
-
 
 const W = 640; // Working width
 const BS = 8; // Block size
@@ -30,7 +27,7 @@ function loadOpenCV(timeoutMs = 90000) {
     cvPromise = new Promise((resolve, reject) => {
       const t0 = performance.now();
       const check = () => {
-                // Resolve without a value: cv has a .then() method, so resolving with it loops forever
+        // Resolve without a value: cv has a .then() method, so resolving with it loops forever
         if (root.cv && typeof root.cv.ORB === 'function') return resolve();
         if (performance.now() - t0 > timeoutMs) return reject(new Error('OpenCV did not load in time'));
         setTimeout(check, 100);
@@ -47,11 +44,10 @@ function drawInto(im, w, h, sc, dx, dy, createCanvas = makeCanvas) {
   const c = createCanvas(w, h);
   const dw = w * sc;
   const dh = (dw * heightOf(im)) / widthOf(im);
-    // willReadFrequently: this canvas is later read with getImageData
+  // willReadFrequently: this canvas is later read with getImageData
   c.getContext('2d', { willReadFrequently: true }).drawImage(im, (w - dw) / 2 + dx, (h - dh) / 2 + dy, dw, dh);
   return c;
 }
-
 
 // Draws an image onto a canvas for OpenCV, downscaled so its longest side is at most maxSide.
 // Phone photos can be 4000px+, which makes ORB slow. Never upscales (that would only add blur).
@@ -99,7 +95,7 @@ function alignWithOpenCV(original, fake, W, H, cv, createCanvas = makeCanvas) {
     cv.cvtColor(matFake, grayFake, cv.COLOR_RGBA2GRAY);
 
     // Step 1: Detect keypoints and compute descriptors (ORB)
-    orb = new cv.ORB(1200);
+    orb = new cv.ORB(2000);
     kpOrig = new cv.KeyPointVector();
     kpFake = new cv.KeyPointVector();
     desOrig = new cv.Mat();
@@ -157,7 +153,7 @@ function alignWithOpenCV(original, fake, W, H, cv, createCanvas = makeCanvas) {
     // Step 4: Warp the suspect image onto the original frame and generate a valid-region mask
     warpedFake = new cv.Mat();
     const dsize = new cv.Size(W, H);
-        // Light gray (not black) where the suspect image doesn't reach, so it doesn't look like something was blacked out
+    // Light gray (not black) where the suspect image doesn't reach, so it doesn't look like something was blacked out
     cv.warpPerspective(matFake, warpedFake, HMat, dsize, cv.INTER_LINEAR, cv.BORDER_CONSTANT, new cv.Scalar(225, 225, 225, 255));
 
     onesMask = cv.Mat.ones(matFake.rows, matFake.cols, cv.CV_8UC1);
@@ -306,13 +302,19 @@ function compare(original, fake, { cv = globalThis.cv, createCanvas = makeCanvas
     }
   }
 
-    // Share of the original covered by the suspect image after alignment (0..1).
+  // Share of the original covered by the suspect image after alignment (0..1).
   // A small overlap means the comparison is based on a small piece and is weak evidence.
   let nValid = 0;
   for (let i = 0; i < validBlocks.length; i++) nValid += validBlocks[i];
   const coverage = nValid / validBlocks.length;
   const a = blur(cA.getContext('2d').getImageData(0, 0, W, H).data, W, H);
   const b = blur(cB.getContext('2d').getImageData(0, 0, W, H).data, W, H);
+
+  // Use exact pixel diff when full-frame OpenCV alignment is strong (so subtle face swaps aren't smeared),
+  // and allow a 2px neighborhood tolerance only for cropped/low-inlier alignments with corner drift.
+  const tol =
+    match.method === 'opencv' && match.inliers >= 40 && coverage >= 0.7 ? 0 : 2;
+
   const score = new Float32Array(gx * gy);
   for (let by = 0; by < gy; by++) {
     for (let bx = 0; bx < gx; bx++) {
@@ -321,18 +323,36 @@ function compare(original, fake, { cv = globalThis.cv, createCanvas = makeCanvas
       for (let y = by * BS; y < Math.min(H, by * BS + BS); y++) {
         for (let x = bx * BS; x < Math.min(W, bx * BS + BS); x++) {
           const i = (y * W + x) * 4;
-          s += Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
+          let minDiff = Infinity;
+          for (let dy = -tol; dy <= tol; dy++) {
+            const yy = y + dy;
+            if (yy < 0 || yy >= H) continue;
+            for (let dx = -tol; dx <= tol; dx++) {
+              const xx = x + dx;
+              if (xx < 0 || xx >= W) continue;
+              const j = (yy * W + xx) * 4;
+              const diff = Math.max(
+                Math.abs(a[i] - b[j]),
+                Math.abs(a[i + 1] - b[j + 1]),
+                Math.abs(a[i + 2] - b[j + 2])
+              );
+              if (diff < minDiff) minDiff = diff;
+            }
+          }
+          s += minDiff;
           n++;
         }
       }
       score[by * gx + bx] = s / n;
     }
   }
-    return { cA, cB, W, H, gx, gy, score, validBlocks, match, coverage };
+  return { cA, cB, W, H, gx, gy, score, validBlocks, match, coverage };
 }
 
+const DEFAULT_SENSITIVITY = 55;
+
 /** sensitivity: 10 (less sensitive) to 60 (more sensitive) */
-function findEdits(L, sensitivity = 40) {
+function findEdits(L, sensitivity = DEFAULT_SENSITIVITY) {
   const t = 70 - sensitivity;
   const { gx, gy, score, validBlocks } = L;
   const raw = new Uint8Array(gx * gy);
@@ -395,25 +415,42 @@ function findEdits(L, sensitivity = 40) {
       if (d[i]) nc++;
     }
   }
+  const samePercent = nv
+    ? nc > 0
+      ? Math.min(99, Math.round((100 * (nv - nc)) / nv))
+      : 100
+    : 0;
+
   return {
     mask: d,
-    samePercent: nv ? Math.round((100 * (nv - nc)) / nv) : 0,
+    samePercent,
     changedPercent: nv ? (100 * nc) / nv : 0,
   };
 }
 
-const DEFAULT_SENSITIVITY = 40;
-// An OpenCV match counts as the true source only with enough RANSAC inliers and enough overlap.
-// An AI edit can replace most of the pixels (e.g. the background), so % identical alone is not enough.
-const MIN_INLIERS = 30;
-const MIN_COVERAGE = 0.2;
+// An OpenCV match counts as the true source under three complementary regimes:
+// 1. Strong geometric support (even if an AI edit replaced much of the frame).
+// 2. Cropped image (~25%+ overlap) with solid RANSAC support and >= 45% unedited pixels.
+// 3. Very tight crop (~12%+ overlap) where the overlapping pixels closely match (>= 70%).
+const MIN_INLIERS = 25;
+const MIN_COVERAGE = 0.15;
 
 /** Decides whether the compared image is the source of the fake. Uses a fixed sensitivity, so the result doesn't move with the slider. */
 function assessMatch(L) {
   const { match, coverage } = L;
   const { samePercent, changedPercent } = findEdits(L, DEFAULT_SENSITIVITY);
+
+  const strongGeometry = match.inliers >= MIN_INLIERS && coverage >= MIN_COVERAGE;
+  const croppedModerateEdit =
+    match.inliers >= 12 && coverage >= 0.25 && samePercent >= 45;
+  const tightCropHighMatch =
+    match.inliers >= 10 && coverage >= 0.12 && samePercent >= 70;
+
   const isSource =
-    match.method === 'opencv' ? match.inliers >= MIN_INLIERS && coverage >= MIN_COVERAGE : samePercent >= 60;
+    match.method === 'opencv'
+      ? strongGeometry || croppedModerateEdit || tightCropHighMatch
+      : samePercent >= 60;
+
   return { isSource, inliers: match.inliers, coverage, samePercent, changedPercent };
 }
 
