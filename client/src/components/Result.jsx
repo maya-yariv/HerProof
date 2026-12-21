@@ -59,6 +59,8 @@ useEffect(() => {
   const { title, body } = getMessage(assessment);
   const head = headlineFor(assessment.samePercent);
   const editedPercent = Math.max(0, 100 - (assessment?.samePercent ?? 0));
+  // The fallback alignment is less precise than OpenCV, so the result is weaker evidence.
+  const usedFallback = Boolean(L.match?.method) && L.match.method !== 'opencv';
 
   return (
     <section className="band report-printable">
@@ -80,6 +82,11 @@ useEffect(() => {
         )}
         <div className="verdict__copy">
           <p className="vt">{title}</p>
+          {usedFallback && (
+            <p className="quiet small">
+              לא הצלחנו לטעון את כלי היישור המדויק, ולכן התוצאה פחות אמינה. כדאי לרענן את הדף ולנסות שוב.
+            </p>
+          )}
           <p className="quiet">{body}</p>
         </div>
       </div>

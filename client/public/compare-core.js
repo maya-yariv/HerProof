@@ -75,8 +75,6 @@ function canvasToMat(cv, canvas) {
 // Smart alignment using OpenCV.js: detects keypoints (ORB) and computes a perspective transform (Homography)
 function alignWithOpenCV(original, fake, W, H, cv, createCanvas = makeCanvas) {
   if (!cv || typeof cv.ORB !== 'function') {
-    // TEMP: measurement log
-    console.log('[HerProof] bail: OpenCV not ready');
     return null;
   }
 
@@ -111,8 +109,6 @@ function alignWithOpenCV(original, fake, W, H, cv, createCanvas = makeCanvas) {
     orb.detectAndCompute(grayFake, emptyMask, kpFake, desFake);
 
     if (desOrig.empty() || desFake.empty() || kpOrig.size() < 10 || kpFake.size() < 10) {
-      // TEMP: measurement log
-      console.log('[HerProof] bail: too few keypoints, kpOrig:', kpOrig.size(), 'kpFake:', kpFake.size());
       return null;
     }
 
@@ -139,8 +135,6 @@ function alignWithOpenCV(original, fake, W, H, cv, createCanvas = makeCanvas) {
     }
 
     if (goodSrc.length / 2 < 10) {
-      // TEMP: measurement log
-      console.log('[HerProof] bail: too few good matches:', goodSrc.length / 2);
       return null;
     }
 
@@ -151,8 +145,6 @@ function alignWithOpenCV(original, fake, W, H, cv, createCanvas = makeCanvas) {
     HMat = cv.findHomography(srcPts, dstPts, cv.RANSAC, 5.0, inlierMask);
 
     if (HMat.empty()) {
-      // TEMP: measurement log
-      console.log('[HerProof] bail: empty homography, good matches:', goodSrc.length / 2);
       return null;
     }
 
@@ -160,8 +152,6 @@ function alignWithOpenCV(original, fake, W, H, cv, createCanvas = makeCanvas) {
     for (let i = 0; i < inlierMask.rows; i++) {
       if (inlierMask.data[i]) inliers++;
     }
-    // TEMP: measurement log, remove after calibrating MIN_INLIERS
-    console.log('[HerProof] good matches:', goodSrc.length / 2, 'inliers:', inliers);
     if (inliers < 8) return null;
 
     // Step 4: Warp the suspect image onto the original frame and generate a valid-region mask
@@ -321,8 +311,6 @@ function compare(original, fake, { cv = globalThis.cv, createCanvas = makeCanvas
   let nValid = 0;
   for (let i = 0; i < validBlocks.length; i++) nValid += validBlocks[i];
   const coverage = nValid / validBlocks.length;
-  // TEMP: measurement log, remove after calibrating MIN_COVERAGE
-  console.log('[HerProof] coverage:', coverage.toFixed(2), 'method:', match.method);
   const a = blur(cA.getContext('2d').getImageData(0, 0, W, H).data, W, H);
   const b = blur(cB.getContext('2d').getImageData(0, 0, W, H).data, W, H);
   const score = new Float32Array(gx * gy);
