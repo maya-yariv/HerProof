@@ -349,7 +349,7 @@ function compare(original, fake, { cv = globalThis.cv, createCanvas = makeCanvas
   return { cA, cB, W, H, gx, gy, score, validBlocks, match, coverage };
 }
 
-const DEFAULT_SENSITIVITY = 55;
+const DEFAULT_SENSITIVITY = 40;
 
 /** sensitivity: 10 (less sensitive) to 60 (more sensitive) */
 function findEdits(L, sensitivity = DEFAULT_SENSITIVITY) {
