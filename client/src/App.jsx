@@ -507,7 +507,7 @@ setProgress({ done: 0, total: 1 });
   return (
     <div className="app-shell" id="top">
       <TopBar onReset={resetAll} onQuickExit={handleQuickExit} />
-      <ChatFab />
+      <ChatFab gender={theme === 'male' ? 'male' : 'female'} />
       <AccessibilityWidget />
       <main className="main-container">
         {step > 0 && (
