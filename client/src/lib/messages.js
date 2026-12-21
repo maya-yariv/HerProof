@@ -7,10 +7,6 @@
 // - 2–3 sentences, calm tone, no technical words.
 
 export const MESSAGES = {
-  identical: {
-    title: 'התמונה שהופצה זהה לחלוטין למקור',
-    body: 'מצאנו התאמה מלאה לתמונה המקורית שלך ללא הבדלים שזוהו. ייתכן שמישהו שיתף תמונה שלך בלי רשות, וזה לא באשמתך.',
-  },
   edited: {
     title: 'רוב התמונה זהה למקור, ורק חלק ממנה שונה',
     body: 'מצאנו את התמונה המקורית שלך. זה אומר שמישהו לקח תמונה שלך וערך אותה. זה לא את, וזה לא באשמתך.',
@@ -37,7 +33,6 @@ export function getMessage(assessment) {
   if (!assessment || !assessment.isSource) return MESSAGES.notFound;
   const changedPercent = Number(assessment.changedPercent);
   const samePercent = Number(assessment.samePercent);
-  if (Number.isFinite(samePercent) && samePercent >= 100) return MESSAGES.identical;
   if (Number.isFinite(changedPercent) && changedPercent < 1) return MESSAGES.noChanges;
   if (Number.isFinite(samePercent) && samePercent >= 60) return MESSAGES.edited;
   if (Number.isFinite(samePercent) && samePercent >= 35) return MESSAGES.manyChanges;
