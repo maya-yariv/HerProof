@@ -87,7 +87,7 @@
         align-items: center;
         gap: 8px;
       }
-      button.secondary {
+      button.secondary, .file-btn.secondary {
         background: #fff;
         color: var(--primary);
       }
@@ -197,7 +197,21 @@
         background: var(--primary);
         transition: width 0.15s ease;
       }
-      #statusLine { margin: 10px 0 0; font-size: 0.9rem; color: var(--muted); }
+      #statusLine, #zipStatusLine { margin: 10px 0 0; font-size: 0.9rem; color: var(--muted); }
+      .zip-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 10px;
+      }
+      .zip-tag {
+        background: var(--primary-soft);
+        color: var(--primary);
+        padding: 2px 10px;
+        border-radius: 999px;
+        font-size: 0.8rem;
+        direction: ltr;
+      }
       h2 { margin: 0 0 12px; font-size: 1.12rem; }
     </style>
   </head>
@@ -253,6 +267,40 @@
 
         <div id="progressWrap" class="progress-wrap"><i id="progressBar"></i></div>
         <p id="statusLine">ממתין לבחירת תיקיית התמונות...</p>
+      </section>
+
+      <section class="panel" id="zipTestPanel">
+        <h2>4. בדיקת ארכיון ZIP / ייצוא אינסטגרם (zipGallery + searchGallery)</h2>
+        <div class="controls">
+          <label class="file-btn secondary" for="zipGalleryInput">
+            בחרי קובץ ZIP (ייצוא אינסטגרם)
+          </label>
+          <input id="zipGalleryInput" type="file" accept=".zip,application/zip,application/x-zip-compressed" />
+
+          <label class="file-btn secondary" for="zipSuspectInput">
+            בחרי תמונה חשודה (אופציונלי)
+          </label>
+          <input id="zipSuspectInput" type="file" accept="image/*" />
+
+          <button id="runZipTestBtn" disabled>חלצי תמונות והריצי חיפוש</button>
+        </div>
+        <p id="zipStatusLine">בחרי קובץ ZIP לבדיקת חילוץ מקומית בדפדפן (ואם תבחרי גם תמונה חשודה, תורץ עליה סריקת searchGallery).</p>
+        <div id="zipExtractedTags" class="zip-tags"></div>
+        <div id="zipSearchResult" style="margin-top: 14px; display: none;">
+          <table>
+            <thead>
+              <tr>
+                <th>תמונה שנבחרה כמקור (Best)</th>
+                <th>הכרעה</th>
+                <th class="ltr">Similarity</th>
+                <th class="ltr">Inliers</th>
+                <th class="ltr">Same%</th>
+                <th class="ltr">זמן חיפוש</th>
+              </tr>
+            </thead>
+            <tbody id="zipResultBody"></tbody>
+          </table>
+        </div>
       </section>
 
       <section id="kpiSection" class="kpis" style="display: none;">
@@ -333,6 +381,7 @@
       import { loadOpenCV, compare, assessMatch, findEdits, DEFAULT_SENSITIVITY } from './src/lib/compare.js';
       import { searchGallery } from './src/lib/findOriginal.js';
       import { downloadPdfReport } from './src/lib/pdfReport.js';
+      import { expandGalleryFiles } from './src/lib/zipGallery.js';
 
       const cvDot = document.getElementById('cvDot');
       const cvStatus = document.getElementById('cvStatus');
@@ -347,6 +396,14 @@
       const progressWrap = document.getElementById('progressWrap');
       const progressBar = document.getElementById('progressBar');
 
+      const zipGalleryInput = document.getElementById('zipGalleryInput');
+      const zipSuspectInput = document.getElementById('zipSuspectInput');
+      const runZipTestBtn = document.getElementById('runZipTestBtn');
+      const zipStatusLine = document.getElementById('zipStatusLine');
+      const zipExtractedTags = document.getElementById('zipExtractedTags');
+      const zipSearchResult = document.getElementById('zipSearchResult');
+      const zipResultBody = document.getElementById('zipResultBody');
+
       const inliersInput = document.getElementById('inliersInput');
       const coverageInput = document.getElementById('coverageInput');
       const fallbackInput = document.getElementById('fallbackInput');
@@ -357,6 +414,9 @@
       let fileByName = new Map();
       let rawMeasurements = [];
       let galleryMeasurements = [];
+
+      let selectedZipFile = null;
+      let selectedZipSuspectFile = null;
 
       // 1. Initialize OpenCV
       loadOpenCV()
@@ -403,6 +463,94 @@
         downloadPdfReport(L, edits, DEFAULT_SENSITIVITY);
         statusLine.textContent = `דוח PDF עבור ${testId} הורד בהצלחה.`;
       }
+
+      // Instagram ZIP test handlers
+      zipGalleryInput.addEventListener('change', (e) => {
+        selectedZipFile = e.target.files?.[0] || null;
+        if (selectedZipFile) {
+          runZipTestBtn.disabled = false;
+          const sizeMb = (selectedZipFile.size / (1024 * 1024)).toFixed(2);
+          zipStatusLine.textContent = `נבחר ארכיון: ${selectedZipFile.name} (${sizeMb} MB)${selectedZipSuspectFile ? ` | תמונה חשודה: ${selectedZipSuspectFile.name}` : ''}.`;
+        }
+      });
+
+      zipSuspectInput.addEventListener('change', (e) => {
+        selectedZipSuspectFile = e.target.files?.[0] || null;
+        if (selectedZipSuspectFile) {
+          zipStatusLine.textContent = `${selectedZipFile ? `ארכיון: ${selectedZipFile.name} | ` : ''}נבחרה תמונה חשודה: ${selectedZipSuspectFile.name}.`;
+        }
+      });
+
+      runZipTestBtn.addEventListener('click', async () => {
+        if (!selectedZipFile) return;
+        runZipTestBtn.disabled = true;
+        zipExtractedTags.innerHTML = '';
+        zipSearchResult.style.display = 'none';
+
+        try {
+          const t0 = performance.now();
+          const { files, extractedFromZipCount } = await expandGalleryFiles(
+            [selectedZipFile],
+            ({ current, total, fileName }) => {
+              zipStatusLine.textContent = `מחלץ תמונות מה-ZIP (${current}/${total}): ${fileName}...`;
+            }
+          );
+          const extractMs = (performance.now() - t0).toFixed(0);
+
+          const preview = files.slice(0, 12);
+          for (const f of preview) {
+            const tag = document.createElement('span');
+            tag.className = 'zip-tag';
+            tag.textContent = f.name;
+            zipExtractedTags.appendChild(tag);
+          }
+          if (files.length > preview.length) {
+            const more = document.createElement('span');
+            more.className = 'zip-tag';
+            more.textContent = `+${files.length - preview.length} נוספות`;
+            zipExtractedTags.appendChild(more);
+          }
+
+          if (!files.length) {
+            zipStatusLine.textContent = `לא נמצאו קובצי תמונה בתוך ${selectedZipFile.name}.`;
+            return;
+          }
+
+          if (!selectedZipSuspectFile) {
+            zipStatusLine.textContent = `חולצו בהצלחה ${extractedFromZipCount} תמונות מתוך ${selectedZipFile.name} תוך ${extractMs} ms. לבדיקת חיפוש מלאה, בחרי גם תמונה חשודה.`;
+            return;
+          }
+
+          zipStatusLine.textContent = `חולצו ${extractedFromZipCount} תמונות (${extractMs} ms). מריץ searchGallery...`;
+          await loadOpenCV().catch(() => {});
+
+          const imFake = await decode(selectedZipSuspectFile);
+          const res = await searchGallery(
+            imFake,
+            files,
+            (msg) => { zipStatusLine.textContent = msg; },
+            5
+          );
+
+          const best = res.best;
+          zipResultBody.innerHTML = `
+            <tr>
+              <td class="ltr"><strong>${best?.name || '-'}</strong></td>
+              <td><span class="pill-status ${best?.isSource ? 'pass' : 'fail'}">${best?.isSource ? 'מקור זוהה' : 'לא זוהה מקור'}</span></td>
+              <td class="ltr">${best ? best.similarity.toFixed(4) : '-'}</td>
+              <td class="ltr">${best?.inliers ?? 0}</td>
+              <td class="ltr">${best?.samePercent ?? 0}%</td>
+              <td class="ltr">${res.seconds.toFixed(2)}s</td>
+            </tr>
+          `;
+          zipSearchResult.style.display = 'block';
+          zipStatusLine.textContent = `הושלם! חולצו ${extractedFromZipCount} תמונות (${extractMs} ms) והחיפוש הסתיים תוך ${res.seconds.toFixed(2)} שניות.`;
+        } catch (err) {
+          zipStatusLine.textContent = `שגיאה בבדיקת ה-ZIP: ${err.message}`;
+        } finally {
+          runZipTestBtn.disabled = false;
+        }
+      });
 
       // 2. Load folder + manifest.json
       folderInput.addEventListener('change', async (e) => {
