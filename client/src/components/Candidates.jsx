@@ -3,15 +3,10 @@ import { thumbnail } from '../lib/image.js';
 
 export default function Candidates({ result, selected, onSelect }) {
 const seenKeys = new Set();
-const { candidates, scanned, seconds } = result;
+const { candidates, best, scanned, seconds } = result;
   const shown = Array.isArray(candidates) ? candidates.slice(0, 5) : [];
-  const bestCandidate = shown.reduce((top, item) => {
-    if (!top) return item;
-    const topSim = top.similarity ?? 0;
-    const itemSim = item.similarity ?? 0;
-    if (itemSim !== topSim) return itemSim > topSim ? item : top;
-    return (item.samePercent ?? 0) > (top.samePercent ?? 0) ? item : top;
-  }, null);
+  // Only the worker's verified source (isSource, most inliers) is tagged.
+  const bestCandidate = best && shown.includes(best) ? best : null;
      
   return (
     <section className="band">

@@ -110,6 +110,7 @@ router.post('/', async (req, res) => {
         instructions: instructions(gender),
         input: messages.map(({ role, content }) => ({ role, content })),
         max_output_tokens: 500,
+        store: false, // Do not keep conversations on OpenAI's side.
         text: {
           format: {
             type: 'json_schema',

@@ -379,7 +379,7 @@ setProgress({ done: 0, total: 1 });
         candidates: Array.isArray(res?.candidates) ? res.candidates.slice(0, 5) : [],
       };
       setSearch(topFive);
-      setOriginal(topFive.best || topFive.candidates[0] || null);
+      setOriginal(topFive.best || null);
     } catch (e) {
       setMessage(`החיפוש נכשל: ${e.message}`);
     } finally {
