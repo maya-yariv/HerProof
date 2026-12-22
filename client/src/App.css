@@ -561,18 +561,20 @@ h2 {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.verdict__copy {
-  max-width: 72ch;
-}
-
 .verdict__copy .vt {
   text-wrap: balance;
 }
 
-.verdict__copy .quiet {
-  line-height: 1.7;
+.verdict__copy {
+  max-width: none;
+  width: 100%;
 }
 
+.verdict__copy .quiet {
+  font-size: 16px;
+  line-height: 1.7;
+  max-width: none;
+}
 .big {
   font-size: clamp(44px, 7vw, 68px);
   font-weight: 800;
@@ -815,9 +817,17 @@ input[type='checkbox'] {
 
 /* Footer */
 .footer {
+  margin-top: auto;
+  flex-shrink: 0;
+  min-height: 80px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
   border-top: 1px solid var(--line);
   background: var(--surface);
-  padding: 20px;
+  padding: 18px 16px calc(22px + env(safe-area-inset-bottom, 0px));
   text-align: center;
   font-size: 14px;
   color: var(--quiet);
@@ -826,24 +836,57 @@ input[type='checkbox'] {
 .footer-links {
   display: flex;
   justify-content: center;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 16px;
-  margin-bottom: 8px;
+  gap: 10px;
+  margin-bottom: 0;
 }
 
-.footer-links button {
+.footer-links button,
+.footer-links a {
   background: none;
   border: none;
   color: var(--ink);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
-  padding: 2px 6px;
+  padding: 0px 6px;
+  text-decoration: none;
 }
 
-.footer-links button:hover {
+.footer-links button:hover,
+.footer-links a:hover {
   color: var(--acc);
   text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.footer-dot {
+  opacity: 0.45;
+  user-select: none;
+}
+
+.footer-disclaimer {
+  max-width: none;
+  white-space: nowrap;
+  margin: 0;
+  font-size: clamp(11px, 1.15vw, 12.5px);
+  line-height: 1.25;
+  color: var(--quiet);
+}
+
+.footer-copyright {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--quiet);
+  line-height: 1.25
+}
+
+.footer-pipe {
+  opacity: 0.45;
 }
 
 button:focus-visible,
@@ -860,6 +903,10 @@ a:focus-visible {
 }
 
 @media (max-width: 680px) {
+  .footer-disclaimer {
+  font-size: 10.5px;
+  letter-spacing: -0.02em;
+}
   .stepper {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -972,7 +1019,8 @@ a:focus-visible {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: 0;
+  background: transparent;
 }
 
 .topbar {
@@ -2217,5 +2265,28 @@ html[data-a11y-links='true'] .app-shell a.button {
     animation-duration: 0.01ms;
     animation-iteration-count: 1;
     transition-duration: 0.01ms;
+  }
+}
+
+/* רקע פסטלי מעוגל ועדין בהשראת דמו 3 — ללא שינוי רכיבים */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  opacity: 0.55;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 900' preserveAspectRatio='none'%3E%3Cpath d='M-40,140 C120,250 260,80 390,220 C460,300 320,440 160,410 C40,390 -20,470 -50,530' fill='none' stroke='%23e8b9a3' stroke-opacity='0.45' stroke-width='3'/%3E%3Cpath d='M-60,30 C160,120 220,-20 350,40 L-60,360 Z' fill='%23f6dfd3' fill-opacity='0.55'/%3E%3Ccircle cx='355' cy='255' r='22' fill='%23d8cde8' fill-opacity='0.5'/%3E%3Cpath d='M-50,760 C110,690 210,850 370,790 C460,755 430,880 510,930 L-50,930 Z' fill='%23e5dcf2' fill-opacity='0.55'/%3E%3Cpath d='M90,930 C160,790 310,820 410,930' fill='none' stroke='%23c7b8e0' stroke-opacity='0.45' stroke-width='3'/%3E%3Cellipse cx='185' cy='735' rx='36' ry='24' fill='%23d3e7df' fill-opacity='0.65'/%3E%3Cpath d='M1640,90 C1470,150 1380,40 1240,150 C1160,215 1290,340 1440,300 C1540,275 1600,340 1640,390' fill='none' stroke='%239ec9b8' stroke-opacity='0.45' stroke-width='3'/%3E%3Cpath d='M1640,-20 C1440,60 1390,-30 1270,30 L1640,260 Z' fill='%23dceee7' fill-opacity='0.6'/%3E%3Cpath d='M1640,650 C1460,710 1360,610 1220,760 C1150,835 1260,910 1160,940 L1640,940 Z' fill='%23f6e4dc' fill-opacity='0.6'/%3E%3Cpath d='M1540,930 C1420,820 1290,870 1190,940' fill='none' stroke='%23e5b9a6' stroke-opacity='0.45' stroke-width='3'/%3E%3C/svg%3E");
+}
+
+:root[data-appearance='dark'] body::before {
+  display: none;
+}
+
+@media print {
+  body::before {
+    display: none;
   }
 }

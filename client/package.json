@@ -8,6 +8,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "html2canvas": "^1.4.1",
+    "jspdf": "^4.2.1",
     "jszip": "^3.10.2",
     "onnxruntime-web": "1.31.1",
     "react": "^19.3.1",

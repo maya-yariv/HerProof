@@ -40,12 +40,10 @@ const isBest = c === bestCandidate;
             >
               <div className="cand__thumb-wrap">
                 <img src={c.thumb || (c.thumb = thumbnail(c.image))} alt={c.name || `מועמדת ${idx + 1}`} />
-                <span className="cand__match-badge">{matchPct}% התאמה</span>
+                <span className="cand__match-badge">{matchPct}% דמיון לפי AI</span>
               </div>
 
-              <div className="cand__filename">{c.name || `image_${idx + 1}`}</div>
-              <div className="cand__submeta">
-                זהות {c.samePercent ?? 0}% · AI {matchPct}%
+              <div className="cand__filename">{c.name || `image_${idx + 1}`}
               </div>
 {bestCandidate && isBest && <span className="tag">המקור הסביר</span>}        </button>
           );
