@@ -3,15 +3,10 @@ import { thumbnail } from '../lib/image.js';
 
 export default function Candidates({ result, selected, onSelect }) {
 const seenKeys = new Set();
-const { candidates, scanned, seconds } = result;
+const { candidates, best, scanned, seconds } = result;
   const shown = Array.isArray(candidates) ? candidates.slice(0, 5) : [];
-  const bestCandidate = shown.reduce((top, item) => {
-    if (!top) return item;
-    const topSim = top.similarity ?? 0;
-    const itemSim = item.similarity ?? 0;
-    if (itemSim !== topSim) return itemSim > topSim ? item : top;
-    return (item.samePercent ?? 0) > (top.samePercent ?? 0) ? item : top;
-  }, null);
+  // Only the worker's verified source (isSource, most inliers) is tagged.
+  const bestCandidate = best && shown.includes(best) ? best : null;
      
   return (
     <section className="band">
@@ -40,12 +35,10 @@ const isBest = c === bestCandidate;
             >
               <div className="cand__thumb-wrap">
                 <img src={c.thumb || (c.thumb = thumbnail(c.image))} alt={c.name || `מועמדת ${idx + 1}`} />
-                <span className="cand__match-badge">{matchPct}% התאמה</span>
+                <span className="cand__match-badge">{matchPct}% דמיון לפי AI</span>
               </div>
 
-              <div className="cand__filename">{c.name || `image_${idx + 1}`}</div>
-              <div className="cand__submeta">
-                זהות {c.samePercent ?? 0}% · AI {matchPct}%
+              <div className="cand__filename">{c.name || `image_${idx + 1}`}
               </div>
 {bestCandidate && isBest && <span className="tag">המקור הסביר</span>}        </button>
           );

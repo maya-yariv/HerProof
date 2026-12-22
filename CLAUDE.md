@@ -17,8 +17,9 @@ If a task seems to require sending such data, stop and ask.
 5. A proof image with the edited areas covered, and an explanation from `lib/messages.js`.
 
 ## Decisions already made
-- **No LLM.** Explanations for the girl are pre-written in `lib/messages.js`. Never write "the image is real", only "no differences were found".
-- **The server (`server/`) is currently unused.** Waiting for the organizers' answer on whether to give it a role that never touches images (e.g. content management) or delete it.
+- **No LLM for image results.** Explanations for the girl are pre-written in `lib/messages.js`. Never write "the image is real", only "no differences were found".
+- **Chat uses OpenAI** through `/api/chat`: text only, never images or image-derived data; requests set `store: false`. `client/api/chat.js` (Vercel Function) is the deployed version; it needs `OPENAI_API_KEY` in Vercel and only accepts requests from the production site and its own preview URLs.
+- **The Express server (`server/`)** is only a local copy of the chat route. `client/api/chat.js` is what's deployed, so change both together. Still waiting for the organizers on whether to keep `server/` or delete it.
 - **Web only** (no native app). PWA if there is time.
 - **Hebrew only.** In the UI say "בחרי תמונה" (choose), not "העלי" (upload).
 - **Opening screen:** one screen ("את לא לבד"), one button, and a small link for a friend who received someone else's image.

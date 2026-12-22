@@ -379,7 +379,7 @@ setProgress({ done: 0, total: 1 });
         candidates: Array.isArray(res?.candidates) ? res.candidates.slice(0, 5) : [],
       };
       setSearch(topFive);
-      setOriginal(topFive.best || topFive.candidates[0] || null);
+      setOriginal(topFive.best || null);
     } catch (e) {
       setMessage(`החיפוש נכשל: ${e.message}`);
     } finally {
@@ -871,14 +871,25 @@ if (!files.length) {
         )}
       </main>
 
-      <footer className="footer">
-        <div className="footer-links">
-          <button type="button" onClick={() => setFooterModal(FOOTER_INFO.about)}>אודות</button>
-          <button type="button" onClick={() => setFooterModal(FOOTER_INFO.privacy)}>פרטיות</button>
-          <button type="button" onClick={() => setFooterModal(FOOTER_INFO.security)}>אבטחה</button>
-        </div>
-        <div>© HerProof 2026. כל הזכויות שמורות.</div>
-      </footer>
+<footer className="footer" dir="rtl" aria-label="פוטר האתר">
+  <nav className="footer-links" aria-label="קישורי מידע">
+    <button type="button" onClick={() => setFooterModal(FOOTER_INFO.about)}>אודות</button>
+    <span className="footer-dot" aria-hidden="true">•</span>
+    <button type="button" onClick={() => setFooterModal(FOOTER_INFO.privacy)}>פרטיות</button>
+    <span className="footer-dot" aria-hidden="true">•</span>
+    <button type="button" onClick={() => setFooterModal(FOOTER_INFO.security)}>אבטחה</button>
+  </nav>
+   <p className="footer-copyright">
+    <span dir="ltr">© HerProof 2026</span>
+    <span className="footer-pipe" aria-hidden="true">|</span>
+    <span>כל הזכויות שמורות</span>
+  </p>
+
+  <p className="footer-disclaimer">
+האתר מספק בדיקה והכוונה ראשונית בלבד. ואינו מהווה חוות דעת משפטית, פורנזית, רפואית או טיפולית מקצועית.  
+    </p>
+
+</footer>
 
       {showWelcome && <WelcomeModal onClose={() => setShowWelcome(false)} />}
 
