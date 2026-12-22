@@ -108,6 +108,8 @@ export default function App() {
   const [step2Approved, setStep2Approved] = useState(false);
 
   const [sourceChoice, setSourceChoice] = useState(null);
+  const [isZipHelpOpen, setIsZipHelpOpen] = useState(false);
+  const [isZipHelpHovered, setIsZipHelpHovered] = useState(false);
 
   const [originalBlurred, setOriginalBlurred] = useState(true);
   const [activeSourceAction, setActiveSourceAction] = useState(null);
@@ -632,11 +634,18 @@ setProgress({ done: 0, total: 1 });
     { id: 'folder', title: 'תיקייה', sub: 'תיקיית תמונות' },
     { id: 'zip', title: 'קובץ ZIP', sub: 'קובץ דחוס עם תמונות' },
   ].map((item) => (
-    <button
+    <div
       key={item.id}
+      className={`source-action-item ${item.id === 'zip' ? 'source-action-item--zip' : ''} ${item.id === 'zip' && (isZipHelpOpen || isZipHelpHovered) ? 'is-help-open' : ''}`}
+      onMouseLeave={() => item.id === 'zip' && setIsZipHelpHovered(false)}
+    >
+    <button
       type="button"
       className={`source-action-btn ${activeSourceAction === item.id ? 'is-active' : ''} ${dragTarget === item.id ? 'over' : ''}`}
-      onClick={() => openSourcePicker(item.id)}
+      onClick={() => {
+        if (item.id === 'zip') setIsZipHelpOpen(false);
+        openSourcePicker(item.id);
+      }}
       onDragOver={(e) => {
         e.preventDefault();
         if (dragTarget !== item.id) setDragTarget(item.id);
@@ -714,6 +723,39 @@ if (!files.length) {
         )}
       </span>
     </button>
+    {item.id === 'zip' && (
+      <>
+        <button
+          type="button"
+          className="source-action-info"
+          aria-label="מידע על הורדת תמונות מאינסטגרם"
+          aria-describedby="zip-export-help"
+          aria-expanded={isZipHelpOpen}
+          aria-controls="zip-export-help"
+          onMouseEnter={() => setIsZipHelpHovered(true)}
+          onClick={() => setIsZipHelpOpen((open) => !open)}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 11v5M12 8h.01" strokeLinecap="round" />
+          </svg>
+        </button>
+        <div id="zip-export-help" className="source-action-tooltip" role="tooltip" dir="rtl">
+          <strong>איך מורידים תמונות מאינסטגרם?</strong>
+          <p>כדי לחפש תמונת מקור, אפשר לבקש מאינסטגרם קובץ ZIP עם התמונות והסרטונים שפרסמת בחשבון שלך.</p>
+          <strong>איך מורידים תמונות מאינסטגרם?</strong>
+          <ul>
+            <li>פתחי את הפרופיל שלך באינסטגרם ולחצי על ☰.</li>
+            <li>פתחי את ההגדרות וחפשי <b>„ייצוא המידע שלך”</b> או <b>„הורדת המידע שלך”</b>.</li>
+            <li>בחרי את חשבון האינסטגרם שלך ואת האפשרות לייצא למכשיר.</li>
+            <li>סמני <b>תמונות וסרטונים</b> ובחרי טווח תאריכים, למשל <b>„כל הזמן”</b>.</li>
+            <li>התחילי את הייצוא. כשהקובץ מוכן, הורידי אותו וחזרי לכאן כדי לבחור את קובץ ה־ZIP.</li>
+          </ul>
+          <em>שמות האפשרויות והמיקום שלהן עשויים להשתנות מעט בין חשבונות וגרסאות.</em>
+        </div>
+      </>
+    )}
+    </div>
   ))}
 </div>
 

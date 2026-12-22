@@ -2048,6 +2048,11 @@ html[data-a11y-links='true'] .app-shell a.button {
   gap: 12px;
 }
 
+.source-action-item {
+  position: relative;
+  min-width: 0;
+}
+
 .source-action-btn {
   display: flex;
   align-items: center;
@@ -2062,6 +2067,8 @@ html[data-a11y-links='true'] .app-shell a.button {
   font: inherit;
   cursor: pointer;
   transition: border-color 0.2s ease, background-color 0.2s ease;
+  width: 100%;
+  height: 100%;
 }
 
 .source-action-btn:hover,
@@ -2080,6 +2087,83 @@ html[data-a11y-links='true'] .app-shell a.button {
   font-size: 12.5px;
   color: var(--quiet);
   margin-top: 2px;
+}
+
+.source-action-item--zip .source-action-btn > div:first-child {
+  padding-inline-start: 25px;
+}
+
+.source-action-info {
+  position: absolute;
+  top: 10px;
+  right: auto;
+  left: 46px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--quiet);
+  background: transparent;
+  cursor: help;
+}
+
+.source-action-info svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.source-action-info:hover,
+.source-action-info:focus-visible {
+  color: var(--acc);
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+
+.source-action-tooltip {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 20;
+  display: none;
+  width: min(360px, calc(100vw - 32px));
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 12px 30px rgba(36, 24, 51, 0.18);
+  text-align: right;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.source-action-item--zip.is-help-open .source-action-tooltip,
+.source-action-info:focus-visible + .source-action-tooltip {
+  display: block;
+}
+
+.source-action-tooltip p {
+  margin: 6px 0 12px;
+}
+
+.source-action-tooltip ul {
+  margin: 6px 0 10px;
+  padding-inline-start: 20px;
+}
+
+.source-action-tooltip li + li {
+  margin-top: 4px;
+}
+
+.source-action-tooltip em {
+  display: block;
+  color: var(--quiet);
+  font-size: 12px;
 }
 
 .source-selected-strip {
