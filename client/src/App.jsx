@@ -857,7 +857,7 @@ if (!files.length) {
 
         {step === 4 && (
           <section className="card">
-            <NextSteps onReset={resetAll} />
+            <NextSteps comparison={original?.comparison} assessment={original?.assessment} />
 
             <div className="btn-row">
               <button type="button" className="btn-secondary" onClick={() => goToStep(step4BackTarget)}>
