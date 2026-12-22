@@ -186,19 +186,21 @@ const logoEl = clone.querySelector('img[data-pdf-logo="true"]');
       }
     }
 
-    pdf.save(filename);
+    return new File([pdf.output('blob')], filename, { type: 'application/pdf' });
   } finally {
     sandbox.remove();
   }
 }
 
-export default function Result({ comparison: L, assessment }) {
+export default function Result({ comparison: L, assessment, onReportReady }) {
   const [sensitivity] = useState(DEFAULT_SENSITIVITY);
   const [cover, setCover] = useState(true);
   const refA = useRef(null);
   const refB = useRef(null);
   const reportRef = useRef(null);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [isPreparingPdf, setIsPreparingPdf] = useState(false);
+  const [reportFile, setReportFile] = useState(null);
   const [pdfImages, setPdfImages] = useState({ a: '', b: '' });
 
   const reportMeta = useMemo(() => {
@@ -245,11 +247,46 @@ export default function Result({ comparison: L, assessment }) {
     });
   }, [L, edits, cover, assessment, proof]);
 
-  const handleDownloadPdf = async () => {
-    if (!reportRef.current || isDownloadingPdf) return;
+  useEffect(() => {
+    if (!assessment?.isSource || !pdfImages.a || !reportRef.current) return undefined;
+    let cancelled = false;
+    setReportFile(null);
+    onReportReady?.(null);
+    setIsPreparingPdf(true);
+    downloadReportPdf(reportRef.current, `HerProof-${reportMeta.id}.pdf`)
+      .then((file) => {
+        if (cancelled) return;
+        setReportFile(file);
+        onReportReady?.(file);
+      })
+      .catch((error) => {
+        console.error('PDF preparation failed:', error);
+      })
+      .finally(() => {
+        if (!cancelled) setIsPreparingPdf(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [assessment?.isSource, pdfImages.a, pdfImages.b, cover, reportMeta.id, onReportReady]);
+
+  const saveReportFile = () => {
+    if (!reportFile) return;
+    const url = URL.createObjectURL(reportFile);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = reportFile.name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleDownloadPdf = () => {
+    if (!reportFile || isDownloadingPdf) return;
     try {
       setIsDownloadingPdf(true);
-      await downloadReportPdf(reportRef.current, `HerProof-${reportMeta.id}.pdf`);
+      saveReportFile();
     } catch (err) {
       console.error('PDF export failed:', err);
       alert('לא הצלחנו להוריד את קובץ ה-PDF. נסי שוב או בדקי את הקונסול.');
@@ -353,10 +390,10 @@ export default function Result({ comparison: L, assessment }) {
               <button
                 type="button"
                 className="btn-primary"
-                disabled={isDownloadingPdf}
+                disabled={isDownloadingPdf || isPreparingPdf || !reportFile}
                 onClick={handleDownloadPdf}
               >
-                {isDownloadingPdf ? 'מכין PDF…' : 'הורדת דוח מפורט (PDF)'}
+                {isPreparingPdf || !reportFile ? 'מכין PDF…' : isDownloadingPdf ? 'מוריד PDF…' : 'הורדת דוח מפורט (PDF)'}
               </button>
             </div>
           </div>
