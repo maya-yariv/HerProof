@@ -95,6 +95,10 @@ export default function App() {
   const [galleryApproved, setGalleryApproved] = useState(false);
 
   const [original, setOriginal] = useState(null);
+  const [step3ReportFile, setStep3ReportFile] = useState(null);
+  useEffect(() => {
+    setStep3ReportFile(null);
+  }, [original?.comparison]);
   const [search, setSearch] = useState(null);
   const [progress, setProgress] = useState(null);
   const [modelStatus, setModelStatus] = useState('טוען…');
@@ -830,14 +834,23 @@ if (!files.length) {
   <section className="card">
     {fake && original?.comparison ? (
       <>
-        <Result comparison={original.comparison} assessment={original.assessment} />
+        <Result
+          comparison={original.comparison}
+          assessment={original.assessment}
+          onReportReady={setStep3ReportFile}
+        />
 
         <div className="btn-row">
           <button type="button" className="btn-secondary" onClick={() => goToStep(2)}>
             → חזרה לבחירת תמונת מקור
           </button>
-          <button type="button" className="btn-primary" onClick={() => goToStep(4)}>
-            מה אפשר לעשות עכשיו ←
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={Boolean(original.assessment?.isSource) && !step3ReportFile}
+            onClick={() => goToStep(4)}
+          >
+            {original.assessment?.isSource && !step3ReportFile ? 'מכינה את הדוח…' : 'מה אפשר לעשות עכשיו ←'}
           </button>
         </div>
       </>
@@ -857,7 +870,7 @@ if (!files.length) {
 
         {step === 4 && (
           <section className="card">
-            <NextSteps comparison={original?.comparison} assessment={original?.assessment} />
+            <NextSteps reportFile={step3ReportFile} />
 
             <div className="btn-row">
               <button type="button" className="btn-secondary" onClick={() => goToStep(step4BackTarget)}>

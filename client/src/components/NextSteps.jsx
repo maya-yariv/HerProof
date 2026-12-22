@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import JSZip from 'jszip';
-import { DEFAULT_SENSITIVITY, findEdits, makeProof } from '../lib/compare.js';
+import { createEvidenceZip } from '../lib/evidence.js';
+import guidePdfUrl from '../assets/HerProof-guide.pdf?url';
 
 const options = [
-  { id: 'urgent', title: 'עזרה דחופה' },
   { id: 'evidence', title: 'לשמור תיעוד' },
-  { id: 'trusted', title: 'לספר למישהי או למישהו שסומכים עליו' },
+  { id: 'trusted', title: 'לספר לאדם שסומכים עליו' },
   { id: 'platforms', title: 'לדווח בפלטפורמה' },
   { id: 'support', title: 'לפנות למוקד או לקבל תמיכה' },
-  { id: 'tools', title: 'לצמצם הפצה של תמונות אינטימיות' },
+  { id: 'tools', title: 'כלים להגנה על התמונות' },
   { id: 'unsure', title: 'לא בטוחה מה לבחור?' },
 ];
 
@@ -32,10 +31,6 @@ const externalLinks = {
   tiktok: {
     label: 'פתיחת עמוד התמיכה של TikTok',
     url: 'https://www.tiktok.com/support/faq_detail?id=7611812701534362124&category=web_privacy_user_safety&lang=he-IL',
-  },
-  telegram: {
-    label: 'איך מדווחים על הודעה ב־Telegram',
-    url: 'https://telegram.org/faq/he',
   },
   form105: {
     label: 'פתיחת טופס הפנייה המקוון של 105',
@@ -83,86 +78,32 @@ function saveBlob(blob, filename) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function proofBlob(comparison, assessment) {
-  if (!comparison || !assessment?.isSource) return null;
-  const edits = findEdits(comparison, DEFAULT_SENSITIVITY);
-  const dataUrl = makeProof(comparison, { ...edits, samePercent: assessment.samePercent });
-  const [metadata, encoded] = dataUrl.split(',');
-  const mimeType = metadata.match(/data:(.*?);base64/)?.[1] || 'image/png';
-  const bytes = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0));
-  return new File([bytes], 'HerProof-proof.png', { type: mimeType });
-}
-
-async function writeFile(directory, file) {
-  const dot = file.name.lastIndexOf('.');
-  const stem = dot > 0 ? file.name.slice(0, dot) : file.name;
-  const extension = dot > 0 ? file.name.slice(dot) : '';
-  let name = file.name;
-  let suffix = 2;
-  while (true) {
-    try {
-      await directory.getFileHandle(name);
-      name = `${stem} (${suffix})${extension}`;
-      suffix += 1;
-    } catch (error) {
-      if (error.name !== 'NotFoundError') throw error;
-      break;
-    }
-  }
-  const handle = await directory.getFileHandle(name, { create: true });
-  const writable = await handle.createWritable();
-  await writable.write(file);
-  await writable.close();
-}
-
-async function makeArchive(files, proof) {
-  const zip = new JSZip();
-  if (proof) zip.file(proof.name, proof);
-  files.forEach((file) => zip.file(file.name, file));
-  return zip.generateAsync({ type: 'blob' });
-}
-
-function escapeHtml(value) {
-  return value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
-}
-
 function downloadInstructions() {
-  const content = document.querySelector('.next-steps-options');
-  if (!content) return;
-  const sections = Array.from(content.querySelectorAll('.next-steps-option')).map((section) => {
-    const title = section.querySelector('.next-steps-option__heading')?.innerText || '';
-    const panel = section.querySelector('.next-steps-panel');
-    const clone = panel.cloneNode(true);
-    clone.hidden = false;
-    clone.querySelectorAll('button').forEach((button) => {
-      const replacement = document.createElement('span');
-      replacement.textContent = button.textContent;
-      button.replaceWith(replacement);
-    });
-    return `<section><h2>${escapeHtml(title)}</h2>${clone.innerHTML}</section>`;
-  }).join('');
-  const links = Object.values(externalLinks).map((link) => `<li><a href="${escapeHtml(link.url)}">${escapeHtml(link.label)}</a></li>`).join('');
-  const html = `<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>הנחיות HerProof</title><style>body{font-family:Arial,sans-serif;max-width:850px;margin:32px auto;padding:0 20px;color:#211b31;line-height:1.7}h1,h2{color:#382b67}section{border:1px solid #d9d0e4;border-radius:14px;padding:16px;margin:14px 0}a{color:#315b9b;overflow-wrap:anywhere}blockquote{border-right:4px solid #a35b8b;padding:8px 16px;background:#f8f3fa}ul{padding-right:24px}</style><h1>מה אפשר לעשות עכשיו?</h1><p>זה לא באשמתך, ואת לא לבד. את לא חייבת לעשות הכול — אפשר לבחור צעד אחד ולהתקדם בקצב שלך.</p>${sections}<section><h2>קישורים שימושיים</h2><ul>${links}</ul></section></html>`;
-  saveBlob(new Blob([html], { type: 'text/html;charset=utf-8' }), 'HerProof-הנחיות.html');
+  const link = document.createElement('a');
+  link.href = guidePdfUrl;
+  link.download = 'HerProof-הנחיות.pdf';
+  document.body.append(link);
+  link.click();
+  link.remove();
 }
 
-export default function NextSteps({ comparison, assessment }) {
+export default function NextSteps({ reportFile }) {
   const [openOption, setOpenOption] = useState(null);
   const [pendingLink, setPendingLink] = useState(null);
-  const [archiveStatus, setArchiveStatus] = useState('');
   const [copyStatus, setCopyStatus] = useState('');
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveProgress, setSaveProgress] = useState('');
-  const [selectedDirectory, setSelectedDirectory] = useState(null);
-  const [email, setEmail] = useState('');
-  const evidenceInputRef = useRef(null);
-  const fallbackInputRef = useRef(null);
+  const [isSavingEvidence, setIsSavingEvidence] = useState(false);
+  const [evidenceStatus, setEvidenceStatus] = useState('');
   const headingRefs = useRef(new Map());
 
   useEffect(() => {
     if (!openOption) return;
     const heading = headingRefs.current.get(openOption);
-    if (heading) requestAnimationFrame(() => heading.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    if (!heading) return;
+    requestAnimationFrame(() => {
+      const topBarHeight = document.querySelector('.topbar')?.getBoundingClientRect().height || 0;
+      const headingTop = heading.getBoundingClientRect().top + window.scrollY;
+      window.scrollTo({ top: Math.max(0, headingTop - topBarHeight - 8), behavior: 'smooth' });
+    });
   }, [openOption]);
 
   async function copyShareText() {
@@ -192,6 +133,20 @@ export default function NextSteps({ comparison, assessment }) {
     }
   }
 
+  async function downloadEvidenceFolder() {
+    setIsSavingEvidence(true);
+    setEvidenceStatus('מכינה את התיקייה להורדה…');
+    try {
+      const archive = await createEvidenceZip(reportFile);
+      saveBlob(archive, 'HerProof.zip');
+      setEvidenceStatus('הקובץ ירד. אחרי חילוץ ה־ZIP תופיע תיקייה רגילה בשם HerProof.');
+    } catch {
+      setEvidenceStatus('לא הצלחנו להכין את התיקייה להורדה. אפשר לנסות שוב.');
+    } finally {
+      setIsSavingEvidence(false);
+    }
+  }
+
   function askToOpen(link) {
     setPendingLink(link);
   }
@@ -211,104 +166,19 @@ export default function NextSteps({ comparison, assessment }) {
     setPendingLink(null);
   }
 
-  async function createEvidenceFolder() {
-    setArchiveStatus('');
-    setSaveProgress('פותחת חלון לבחירת מיקום…');
-    setSelectedDirectory(null);
-    setIsSaving(true);
-    try {
-      if (typeof window.showDirectoryPicker !== 'function') {
-        setSelectedDirectory(null);
-        setArchiveStatus('הדפדפן לא תומך בבחירת תיקייה. בחרי את הקבצים שתרצי לשמור, ויירד קובץ HERPROOF.zip.');
-        fallbackInputRef.current?.click();
-        return;
-      }
-
-      const parent = await window.showDirectoryPicker({ mode: 'readwrite', startIn: 'desktop' });
-      setSaveProgress('יוצרת תיקיית HERPROOF…');
-      let folder;
-      try {
-        folder = await parent.getDirectoryHandle('HERPROOF');
-        if (!window.confirm('כבר קיימת תיקיית HERPROOF במיקום הזה. להוסיף אליה את הקבצים?')) return;
-      } catch (error) {
-        if (error.name !== 'NotFoundError') throw error;
-        folder = await parent.getDirectoryHandle('HERPROOF', { create: true });
-      }
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      const proof = proofBlob(comparison, assessment);
-      if (proof) {
-        setSaveProgress('שומרת את קובץ תוצאות הבדיקה…');
-        await writeFile(folder, proof);
-      }
-      setSelectedDirectory(folder);
-      setSaveProgress('');
-      setArchiveStatus(proof
-        ? 'תיקיית HERPROOF נוצרה ונשמר בה גם קובץ תוצאות הבדיקה. אפשר להוסיף קבצים נוספים.'
-        : 'תיקיית HERPROOF נוצרה. אפשר להוסיף אליה קבצים.');
-    } catch (error) {
-      if (error.name !== 'AbortError') {
-        setArchiveStatus('לא הצלחנו ליצור את התיקייה. אפשר לנסות שוב או לבחור קבצים להורדת קובץ ZIP.');
-      }
-    } finally {
-      setIsSaving(false);
-      setSaveProgress('');
-    }
-  }
-
-  async function handleEvidenceFiles(event) {
-    const files = Array.from(event.target.files || []);
-    event.target.value = '';
-    const proof = proofBlob(comparison, assessment);
-    if (!files.length && !proof) return;
-
-    setIsSaving(true);
-    try {
-      if (selectedDirectory) {
-        for (const [index, file] of files.entries()) {
-          setSaveProgress(`שומרת קובץ ${index + 1} מתוך ${files.length}…`);
-          await writeFile(selectedDirectory, file);
-        }
-        setArchiveStatus(`${files.length === 1 ? 'הקובץ נשמר' : `${files.length} הקבצים נשמרו`} בתיקיית HERPROOF.`);
-      } else {
-        const blob = await makeArchive(files, proof);
-        saveBlob(blob, 'HERPROOF.zip');
-        setArchiveStatus('קובץ HERPROOF.zip ירד למכשיר.');
-      }
-    } catch {
-      setArchiveStatus('לא הצלחנו לשמור את הקבצים. אפשר לנסות שוב.');
-    } finally {
-      setIsSaving(false);
-      setSaveProgress('');
-    }
-  }
-
   function onToggleOption(id) {
     setOpenOption((current) => current === id ? null : id);
   }
 
   function renderPanel(id) {
-    if (id === 'urgent') return (
-      <div className="next-steps-copy">
-        <p>אם יש סכנה מיידית שמישהי או מישהו ייפגעו, התקשרי למשטרה ב־100. במקרה רפואי דחוף, התקשרי למד״א ב־101.</p>
-        <p className="next-steps-mobile-calls">
-          <a href="tel:100">התקשרות למשטרה — 100</a>
-          <a href="tel:101">התקשרות למד״א — 101</a>
-        </p>
-        <p className="next-steps-desktop-calls">משטרה: 100 · מד״א: 101</p>
-      </div>
-    );
-
     if (id === 'evidence') return (
       <div className="next-steps-copy">
         <p>אפשר לאסוף חומרים שעשויים לעזור בהמשך, כמו צילומי מסך, הודעות, קישורים וקבצים קשורים. כדאי לשמור את התיעוד במקום פרטי ולשתף אותו רק עם אדם שסומכים עליו או עם גורם מתאים.</p>
-        <p>בדפדפנים שתומכים בבחירת תיקייה, ייפתח חלון לבחירת מיקום. אחרי הבחירה והאישור תיווצר שם תיקייה בשם HERPROOF. אם קיים קובץ מתוצאות הבדיקה הקודמת, הוא ייכלל בתיקייה. בדפדפנים אחרים אפשר לבחור קבצים והם יישמרו יחד בקובץ ZIP בשם HERPROOF. הקבצים נשמרים במכשיר ולא מועלים לשרת של HerProof.</p>
-        <button className="btn-primary next-steps-action" type="button" onClick={createEvidenceFolder} disabled={isSaving}>
-          {isSaving ? 'שומרת…' : 'HerProof'}
+        <p>אפשר להוריד תיקייה מסודרת בשם HerProof ולרכז בה את כל הקבצים שקשורים לאירוע. ההורדה היא קובץ ZIP; אחרי שמחלצים אותו מתקבלת תיקייה רגילה שאפשר לפתוח ולהוסיף אליה קבצים. הקבצים נשארים במכשיר ולא מועלים לשרת של HerProof.</p>
+        <button className="btn-primary next-steps-action" type="button" onClick={downloadEvidenceFolder} disabled={isSavingEvidence}>
+          {isSavingEvidence ? 'מכינה להורדה…' : 'הורדת תיקיית HerProof'}
         </button>
-        {selectedDirectory && <button className="btn-secondary next-steps-action" type="button" onClick={() => evidenceInputRef.current?.click()}>הוספת קבצים לתיקייה</button>}
-        {(saveProgress || archiveStatus) && <p className="next-steps-status" role="status">{saveProgress || archiveStatus}</p>}
-        <input ref={evidenceInputRef} className="next-steps-file-input" type="file" multiple onChange={handleEvidenceFiles} />
-        <input ref={fallbackInputRef} className="next-steps-file-input" type="file" multiple onChange={handleEvidenceFiles} />
+        {evidenceStatus && <p className="next-steps-status" role="status">{evidenceStatus}</p>}
       </div>
     );
 
@@ -333,11 +203,11 @@ export default function NextSteps({ comparison, assessment }) {
               <div className={`platform-mark platform-mark--${platform.id}`}><PlatformMark id={platform.id} /></div>
               <div className="platform-row__content">
                 <h4 dir="ltr">{platform.name}</h4>
-                {platform.id === 'instagram' && <><button className="next-steps-link" type="button" onClick={() => askToOpen(externalLinks.instagram)}>פתיחת עמוד העזרה לדיווח</button><p>מתוך האפליקציה: פותחים את התוכן או הפרופיל, לוחצים על תפריט האפשרויות ובוחרים „דיווח”.</p></>}
-                {platform.id === 'facebook' && <><button className="next-steps-link" type="button" onClick={() => askToOpen(externalLinks.facebook)}>פתיחת הנחיות הדיווח של Meta</button><p>מתוך Facebook: פותחים את התוכן, לוחצים על תפריט האפשרויות, בוחרים „דיווח” וממשיכים לפי הסיבה המתאימה. הטופס הייעודי המורחב מוגבל לתושבות ותושבי ארה״ב.</p></>}
-                {platform.id === 'whatsapp' && <><button className="next-steps-link" type="button" onClick={() => askToOpen(externalLinks.whatsappExport)}>איך שומרים או מייצאים שיחה</button><p>ב־WhatsApp Web פותחים את השיחה, בוחרים „אפשרויות נוספות” ואז „ייצוא שיחה”. ההורדה היא ZIP ללא מדיה. בטלפון אפשר לבחור ייצוא עם או בלי מדיה, לפי האפשרויות שמופיעות במכשיר.</p><button className="next-steps-link" type="button" onClick={() => askToOpen(externalLinks.whatsappReport)}>איך מדווחים או חוסמים איש קשר</button><p>פותחים את השיחה, לוחצים על שם איש הקשר או הקבוצה ובוחרים „דיווח”. אפשר לבחור גם חסימה. בדיווח WhatsApp עשויה לקבל עד חמש הודעות אחרונות.</p></>}
-                {platform.id === 'tiktok' && <><button className="next-steps-link" type="button" onClick={() => askToOpen(externalLinks.tiktok)}>פתיחת עמוד התמיכה ובחירת סוג דיווח</button><p>אפשר לדווח מתוך פוסט: פותחים אותו, לוחצים על „שיתוף” או לחיצה ממושכת, בוחרים „דיווח” וממשיכים לפי האפשרויות.</p></>}
-                {platform.id === 'telegram' && <><button className="next-steps-link" type="button" onClick={() => askToOpen(externalLinks.telegram)}>איך מדווחים על הודעה</button><p>באנדרואיד מקישים על ההודעה; באייפון לוחצים עליה לחיצה ממושכת; במחשב לוחצים עליה עם הכפתור הימני. בוחרים „דיווח” וממשיכים לפי הסיבה המתאימה. עמוד העזרה כולל גם מידע על דיווחים הקשורים לתמונות אינטימיות.</p></>}
+                {platform.id === 'instagram' && <><button className="next-steps-link" type="button" onClick={() => askToOpen(externalLinks.instagram)}>פתיחת עמוד העזרה לדיווח</button><p>מתוך האפליקציה: פותחים את התוכן או את הפרופיל, פותחים את תפריט האפשרויות ובוחרים באפשרות הדיווח.</p></>}
+                {platform.id === 'facebook' && <><button className="next-steps-link" type="button" onClick={() => askToOpen(externalLinks.facebook)}>פתיחת הנחיות הדיווח של Meta</button><p>פותחים את התוכן ב־Facebook, פותחים את תפריט האפשרויות ובוחרים באפשרות הדיווח. לאחר מכן בוחרים את הסיבה המתאימה וממשיכים לפי ההנחיות. הטופס הייעודי המורחב מוגבל לתושבות ותושבי ארה״ב.</p></>}
+                {platform.id === 'whatsapp' && <><button className="next-steps-link" type="button" onClick={() => askToOpen(externalLinks.whatsappExport)}>הוראות WhatsApp לשמירת שיחה</button><p><b>ב־Android:</b> פותחים את השיחה, לוחצים על תפריט שלוש הנקודות, בוחרים באפשרויות נוספות ואז בייצוא שיחה. <b>ב־iPhone:</b> פותחים את פרטי איש הקשר או הקבוצה ובוחרים בייצוא שיחה. כשנשאלים, בוחרים אם לצרף מדיה. האפשרויות עשויות להשתנות בין מכשירים; לאחר הייצוא שומרים את הקובץ במקום פרטי.</p><button className="next-steps-link" type="button" onClick={() => askToOpen(externalLinks.whatsappReport)}>איך מדווחים או חוסמים איש קשר</button><p>פותחים את השיחה, לוחצים על שם איש הקשר או הקבוצה ובוחרים באפשרות הדיווח. אפשר לבחור גם חסימה. בדיווח WhatsApp עשויה לקבל עד חמש הודעות אחרונות.</p></>}
+                {platform.id === 'tiktok' && <><button className="next-steps-link" type="button" onClick={() => askToOpen(externalLinks.tiktok)}>פתיחת עמוד התמיכה ובחירת סוג דיווח</button><p>אפשר לדווח מתוך פוסט: פותחים אותו, פותחים את תפריט השיתוף או לוחצים לחיצה ממושכת, בוחרים באפשרות הדיווח וממשיכים לפי ההנחיות.</p></>}
+                {platform.id === 'telegram' && <p><b>הדיווח מתבצע מתוך Telegram:</b> באנדרואיד מקישים על ההודעה, באייפון לוחצים עליה לחיצה ממושכת, ובמחשב לוחצים עליה עם הכפתור הימני. בוחרים באפשרות הדיווח ואת הסיבה המתאימה. אין קישור חיצוני שפותח דיווח על הודעה מסוימת.</p>}
               </div>
             </article>
           ))}
@@ -351,6 +221,7 @@ export default function NextSteps({ comparison, assessment }) {
         <ul className="next-steps-list">
           <li><b>מוקד 105 — פגיעה ברשת בקטינים ובני נוער.</b> אפשר לפנות למוקד בכל שעות היממה בטלפון 105, ב־WhatsApp במספר 052-1210105 או דרך <button className="next-steps-link" type="button" onClick={() => askToOpen(externalLinks.form105)}>טופס הפנייה המקוון</button>.</li>
           <li><b>ער״ן — תמיכה רגשית.</b> <button className="next-steps-link" type="button" onClick={() => askToOpen(externalLinks.eran)}>אפשרויות הפנייה לער״ן</button>, כולל טלפון 1201, צ׳אט, WhatsApp, מייל ו־SMS. השירות המקוון ניתן ללא עלות; שעות הפעילות משתנות לפי ערוץ הפנייה. ער״ן אינו תחליף למענה חירום.</li>
+          <li><b>משטרה — 100.</b> אם יש סכנה מיידית שמישהי או מישהו ייפגעו, מתקשרים למשטרה.</li>
         </ul>
       </div>
     );
@@ -396,10 +267,6 @@ export default function NextSteps({ comparison, assessment }) {
       <div className="next-steps-save no-print">
         <p>רוצה לחזור להנחיות אחר כך? אפשר להוריד אותן ולשמור במכשיר.</p>
         <button type="button" className="btn-secondary" onClick={downloadInstructions}>הורדת ההנחיות</button>
-        <label htmlFor="next-steps-email">כתובת מייל</label>
-        <input id="next-steps-email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@example.com" dir="ltr" />
-        <button type="button" className="btn-primary" disabled>שליחת מייל</button>
-        <small>אפשרות שליחת המייל תתווסף בהמשך.</small>
       </div>
       {pendingLink && (
         <div className="next-steps-confirm-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPendingLink(null); }}>
