@@ -23,7 +23,7 @@ export default function WelcomeModal({ onClose, locale = 'he' }) {
           <li><strong>{copy.emotional}</strong> {copy.emotionalText}</li>
           <li><strong>{copy.exit}</strong> {copy.exitText}</li>
         </ul></div>
-        <div className="modal-actions"><button type="button" className="btn-primary" onClick={onClose}>{copy.start}</button></div>
+        <div className="modal-actions-center"><button type="button" className="btn-primary" onClick={onClose}>{copy.start}</button></div>
       </div>
     </div>
   );
