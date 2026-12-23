@@ -1,5 +1,15 @@
-export default function StepZeroGender({ theme, onSelectTheme, onContinue }) {
+export default function StepZeroGender({ locale = 'he', theme, onSelectTheme, onContinue }) {
   const isMale = theme === 'male';
+  const copy = locale === 'en' ? {
+    body: 'If someone edited an image of you and shared it without your consent, we’re here to help. We’ll compare it with possible originals in your browser, without uploading your files to an external server, and offer practical next steps.',
+    prompt: 'Which pronouns should we use for you?', optional: '(Optional)', female: 'She / her', male: 'He / him', skip: 'Skip', continue: 'Continue', principles: 'How we support you', local: 'Private by design', localText: 'Your images stay in your browser and are not uploaded to a server.', gentle: 'A gentler experience', blur: 'Sensitive images are blurred by default and only shown when you choose.', report: 'You’re not alone', reportText: 'You can create a clear comparison report and find support options.',
+  } : locale === 'ar' ? {
+    body: 'إذا عدّل أحدهم صورة لكِ ونشرها من دون موافقتك، فنحن هنا لمساعدتك. سنقارنها بصور أصلية محتملة في متصفحك، من دون رفع ملفاتك إلى خادم خارجي، ونقترح خطوات عملية تالية.',
+    prompt: 'بأي صيغة تفضّلين أن نخاطبك؟', optional: '(اختياري)', female: 'صيغة المؤنث', male: 'صيغة المذكر', skip: 'تخطّي', continue: 'متابعة', principles: 'كيف نساندك', local: 'خصوصيتك أولًا', localText: 'تبقى صورك في متصفحك ولا تُرفع إلى أي خادم.', gentle: 'تجربة أكثر مراعاة', blur: 'تظهر الصور الحساسة ضبابية تلقائيًا، ولا تُعرض إلا إذا اخترتِ ذلك.', report: 'لستِ وحدك', reportText: 'يمكنك إنشاء تقرير واضح عن المقارنة والعثور على خيارات للدعم.',
+  } : {
+    body: 'אם מישהו ערך תמונה שלך והפיץ אותה בלי הסכמתך — אנחנו כאן איתך. נשווה אותה לתמונות מקור אפשריות ישירות בדפדפן, בלי להעלות קבצים לשרת חיצוני, ונציע צעדים מעשיים להמשך.',
+    prompt: 'איך נוח לך שנפנה אליך?', optional: '(אפשר לדלג)', female: 'נקבה', male: 'זכר', skip: 'דילוג והמשך', continue: 'המשך', principles: 'עקרונות הליווי שלנו', local: 'הפרטיות שלך נשמרת במכשיר', localText: 'התמונות נשארות בדפדפן שלך ולא מועלות לשרת.', gentle: 'חוויה רגישה יותר', blur: 'תמונות רגישות מוצגות מטושטשות כברירת מחדל ונחשפות רק לפי בחירתך.', report: 'את לא לבד', reportText: 'אפשר ליצור דוח השוואה מסודר ולמצוא אפשרויות לקבלת תמיכה.',
+  };
 
   const handleSkip = () => {
     onSelectTheme('female');
@@ -10,20 +20,18 @@ export default function StepZeroGender({ theme, onSelectTheme, onContinue }) {
     <section className="step-zero-wrapper">
       <div className="step-zero-hero">
         <h1>
-          {isMale ? 'אתה לא לבד' : 'את לא לבד'}{' '}
+          {locale === 'en' ? 'You’re not alone' : locale === 'ar' ? (isMale ? 'لست وحدك' : 'لستِ وحدك') : (isMale ? 'אתה לא לבד' : 'את לא לבד')}{' '}
           <span className="soft-heart" aria-hidden="true">🩷</span>
         </h1>
         <p className="step-zero-lead">
-          {isMale
-            ? 'אם מישהו ערך תמונה שלך והפיץ אותה בלי הסכמתך — אנחנו כאן איתך. נבדוק יחד את התמונה מול המקור ישירות בדפדפן שלך, בלי להעלות שום קובץ לשרת חיצוני, ונכין לך צעדים ברורים להסרה ולתמיכה.'
-            : 'אם מישהו ערך תמונה שלך והפיץ אותה בלי הסכמתך — אנחנו כאן איתך. נבדוק יחד את התמונה מול המקור ישירות בדפדפן שלך, בלי להעלות שום קובץ לשרת חיצוני, ונכין לך צעדים ברורים להסרה ולתמיכה.'}
+          {copy.body}
         </p>
       </div>
 
       <div className="step-zero-box">
         <h2 className="step-zero-box-title">
-          איך נוח לך שנדבר?{' '}
-          <span className="step-zero-optional">(אפשר גם לדלג)</span>
+          {copy.prompt}{' '}
+          <span className="step-zero-optional">{copy.optional}</span>
         </h2>
 
         <div className="step-zero-pills">
@@ -32,7 +40,7 @@ export default function StepZeroGender({ theme, onSelectTheme, onContinue }) {
             className={`pill-choice ${theme === 'female' ? 'selected' : ''}`}
             onClick={() => onSelectTheme('female')}
           >
-            נקבה
+            {copy.female}
           </button>
 
           <button
@@ -40,48 +48,44 @@ export default function StepZeroGender({ theme, onSelectTheme, onContinue }) {
             className={`pill-choice ${theme === 'male' ? 'selected' : ''}`}
             onClick={() => onSelectTheme('male')}
           >
-            זכר
+            {copy.male}
           </button>
         </div>
 
         <div className="step-zero-skip-wrap">
           <button type="button" className="link-skip" onClick={handleSkip}>
-            דילוג והמשך
+            {copy.skip}
           </button>
         </div>
       </div>
 
       <div className="step-zero-next-row">
         <button type="button" className="btn-primary" onClick={onContinue}>
-          המשך לשלב הבא ←
+          {copy.continue} {locale === 'en' ? '→' : '←'}
         </button>
       </div>
 
-      <div className="highlight-cards-grid" aria-label="עקרונות הליווי שלנו">
+      <div className="highlight-cards-grid" aria-label={copy.principles}>
         <div className="highlight-mini-card">
-          <div className="highlight-mini-title">100% עיבוד מקומי</div>
+          <div className="highlight-mini-title">{copy.local}</div>
           <p className="highlight-mini-text">
-            התמונות נשארות בזיכרון המכשיר שלך בלבד ולא נשמרות בשום ענן או שרת.
+            {copy.localText}
           </p>
         </div>
 
        <div className="highlight-mini-card">
-          <div className="highlight-mini-title">הגנה רגשית מיידית</div>
+          <div className="highlight-mini-title">{copy.gentle}</div>
           <p className="highlight-mini-text">
-            {isMale
-              ? 'כל תמונה רגישה עולה מטושטשת כברירת מחדל ונחשפת רק אם תבחר בכך.'
-              : 'כל תמונה רגישה עולה מטושטשת כברירת מחדל ונחשפת רק אם תבחרי בכך.'}
+            {copy.blur}
           </p>
         </div>
 
         <div className="highlight-mini-card">
           <div className="highlight-mini-title">
-            {isMale ? 'אתה לא לבד' : 'את לא לבד'}
+            {locale === 'en' ? 'You’re not alone' : locale === 'ar' ? (isMale ? 'لست وحدك' : 'لستِ وحدك') : (isMale ? 'אתה לא לבד' : 'את לא לבד')}
           </div>
           <p className="highlight-mini-text">
-            {isMale
-              ? 'בסיום תקבל דוח מסודר, נוסח מוכן להסרה וחיבור ישיר לגורמי סיוע.'
-              : 'בסיום תקבלי דוח מסודר, נוסח מוכן להסרה וחיבור ישיר לגורמי סיוע.'}
+            {copy.reportText}
           </p>
         </div>
       </div>

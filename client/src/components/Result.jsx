@@ -5,6 +5,7 @@ import { getMessage } from '../lib/messages.js';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import logoImg from '../assets/herproof-logo-3.png';
+import { t } from '../lib/i18n.js';
 
 async function waitForImages(container) {
   const imgs = Array.from(container.querySelectorAll('img'));
@@ -192,7 +193,14 @@ const logoEl = clone.querySelector('img[data-pdf-logo="true"]');
   }
 }
 
-export default function Result({ comparison: L, assessment, onReportReady }) {
+export default function Result({ comparison: L, assessment, onReportReady, locale = 'he' }) {
+  const copy = locale === 'en' ? {
+ empty:'No comparison data to display',retry:'Go back to step 2 and choose an original image or search your gallery.',title:'Review and evidence: comparison results',original:'Original image',sharedEdited:'Shared image after alignment (edited areas marked)',shared:'Shared image after alignment attempt',fallback:'The precise alignment tool could not load, so this result may be less reliable. Refresh and try again.',cover:'Cover areas that appear edited',proof:'Comparison proof image',preparing:'Preparing PDF…',downloading:'Downloading PDF…',download:'Download detailed report (PDF)',exportError:'Could not download the PDF. Please try again.',disclaimer:'This report is generated automatically. It is not legal, professional, or forensic advice or evidence, and does not replace a court assessment.',reportTitle:'Detailed comparison report — HerProof',reportHeader:'Authenticity and image comparison report',reportId:'Report ID:',dateTime:'Date and time:',processing:'Processing is 100% local in your browser — no files are saved on a server.',samePercent:'Similarity to original image:',finding:'Main finding:',editDetails:'Marked areas:',sharedLabel:'Shared image',sharedAfter:'After alignment and edit marking',sharedAttempt:'After alignment attempt',originalLabel:'Original image',selectedForComparison:'Selected for comparison',clarification:'This is an initial comparison record for the user and support providers. It is not legal, forensic, or official advice.',covered:'Areas identified as edited are covered in the proof image, as selected by the user.',visible:'Areas identified as edited are marked for visual comparison.',noMatch:'No clear source match was identified for marking.',
+} : locale === 'ar' ? {
+ empty:'لا توجد بيانات مقارنة لعرضها',retry:'عودي إلى الخطوة 2 واختاري صورة أصلية أو ابحثي في معرض الصور.',title:'مراجعة النتائج وتوثيقها: نتائج المقارنة',original:'الصورة الأصلية',sharedEdited:'الصورة المتداولة بعد المحاذاة (المناطق المعدّلة محددة)',shared:'الصورة المتداولة بعد محاولة المحاذاة',fallback:'تعذّر تحميل أداة المحاذاة الدقيقة، لذا قد تكون النتيجة أقل موثوقية. حدّثي الصفحة وحاولي مرة أخرى.',cover:'تغطية المناطق التي تبدو معدّلة',proof:'صورة توثيق المقارنة',preparing:'جارٍ إعداد PDF…',downloading:'جارٍ تنزيل PDF…',download:'تنزيل تقرير مفصل (PDF)',exportError:'تعذّر تنزيل PDF. حاولي مرة أخرى.',disclaimer:'أُعدّ هذا التقرير تلقائيًا. وهو ليس رأيًا أو دليلًا قانونيًا أو مهنيًا أو جنائيًا، ولا يحل محل تقييم المحكمة.',reportTitle:'تقرير مقارنة مفصل — HerProof',reportHeader:'تقرير أصالة الصور ومقارنتها',reportId:'رقم التقرير:',dateTime:'التاريخ والوقت:',processing:'تتم المعالجة محليًا بالكامل في المتصفح ولا تُحفظ الملفات على خادم.',samePercent:'نسبة التشابه مع الصورة الأصلية:',finding:'النتيجة الرئيسية:',editDetails:'تفاصيل المناطق المحددة:',sharedLabel:'الصورة المتداولة',sharedAfter:'بعد المحاذاة وتحديد التعديلات',sharedAttempt:'بعد محاولة المحاذاة',originalLabel:'الصورة الأصلية',selectedForComparison:'تم اختيارها للمقارنة',clarification:'هذا سجل أولي للمقارنة أُعدّ للمستخدمة وجهات الدعم، وليس رأيًا قانونيًا أو جنائيًا أو رسميًا.',covered:'تُغطى المناطق التي حُددت على أنها معدّلة في صورة التوثيق وفق اختيار المستخدمة.',visible:'تُحدد المناطق التي تبدو معدّلة لتسهيل المقارنة البصرية.',noMatch:'لم يتم تحديد تطابق واضح مع صورة أصلية لوضع علامة عليه.',
+} : {
+ empty:'אין נתוני השוואה להצגה',retry:'חזרי לשלב 2 ובחרי תמונת מקור או סרקי את הגלריה.',title:'בדיקה ותיעוד: ממצאי ההשוואה',original:'התמונה המקורית',sharedEdited:'התמונה שהופצה, לאחר יישור (אזורים שנערכו מסומנים)',shared:'התמונה שהופצה, לאחר ניסיון יישור',fallback:'לא הצלחנו לטעון את כלי היישור המדויק, ולכן התוצאה פחות אמינה. כדאי לרענן את הדף ולנסות שוב.',cover:'לכסות את האזורים שנראים ערוכים',proof:'תמונת הוכחה',preparing:'מכין PDF…',downloading:'מוריד PDF…',download:'הורדת דוח מפורט (PDF)',exportError:'לא הצלחנו להוריד את קובץ ה-PDF. נסי שוב.',disclaimer:'הדוח הופק באופן אוטומטי. הוא אינו חוות דעת או ראיה משפטית, מקצועית או פורנזית, ואינו מחליף חוות דעת של בית משפט.',reportTitle:'דוח השוואה מפורט — HerProof',reportHeader:'דוח בדיקת אותנטיות והשוואת תמונות',reportId:'מזהה דוח:',dateTime:'תאריך ושעה:',processing:'עיבוד מקומי מלא בדפדפן — שום קובץ אינו נשמר בשרת.',samePercent:'אחוז התאמה לתמונה המקורית:',finding:'ממצא עיקרי:',editDetails:'פירוט האזורים שסומנו:',sharedLabel:'התמונה שהופצה',sharedAfter:'לאחר יישור וסימון עריכות',sharedAttempt:'לאחר ניסיון יישור',originalLabel:'התמונה המקורית',selectedForComparison:'נבחרה להשוואה',clarification:'הבהרה: זהו תיעוד והשוואה ראשוניים עבור המשתמשת וגורמי תמיכה, ואינו מהווה חוות דעת משפטית, פורנזית או רשמית.',covered:'אזורים שזוהו כערוכים מכוסים בתמונת ההוכחה לפי בחירת המשתמשת.',visible:'אזורים שזוהו כערוכים מסומנים להשוואה חזותית.',noMatch:'לא זוהתה התאמה ברורה למקור שאפשר לסמן.',
+};
   const [sensitivity] = useState(DEFAULT_SENSITIVITY);
   const [cover, setCover] = useState(true);
   const refA = useRef(null);
@@ -298,42 +306,40 @@ export default function Result({ comparison: L, assessment, onReportReady }) {
   if (!L || !assessment) {
     return (
       <section className="band">
-        <p className="vt">אין נתוני השוואה להצגה</p>
-        <p className="quiet">חזרי לשלב 2 ובחרי תמונה מקורית או סריקה להשוואה.</p>
+        <p className="vt">{copy.empty}</p>
+        <p className="quiet">{copy.retry}</p>
       </section>
     );
   }
 
-  const { title, body } = getMessage(assessment);
+  const { title, body } = getMessage(assessment, locale);
   const head = headlineFor(assessment.samePercent);
   const editedPercent = Math.max(0, 100 - (assessment?.samePercent ?? 0));
   // The fallback alignment is less precise than OpenCV, so the result is weaker evidence.
   const usedFallback = Boolean(L.match?.method) && L.match.method !== 'opencv';
 
   return (
-    <section className="band report-printable">
+    <section className="band report-printable" dir={locale === 'en' ? 'ltr' : 'rtl'}>
       <div className="print-only-header">
-        <h2>HerProof — דוח בדיקת אותנטיות והשוואת תמונות</h2>
+        <h2>HerProof — {copy.reportHeader}</h2>
         <p className="quiet small">
-          מזהה דוח: <b>{reportMeta.id}</b> · מועד הפקה: {reportMeta.dateStr}, {reportMeta.timeStr}
+          {copy.reportId} <b>{reportMeta.id}</b> · {copy.dateTime} {reportMeta.dateStr}, {reportMeta.timeStr}
         </p>
       </div>
 
-      <h2 className="no-print" style={{ marginBottom: 14 }}>בדיקה והוכחה: ממצאי השוואה</h2>
+      <h2 className="no-print" style={{ marginBottom: 14 }}>{copy.title}</h2>
 
       <div className={`verdict${assessment.isSource ? '' : ' verdict--no-source'}`}>
         {assessment.isSource && (
           <div className="big">
             {head.value}%
-            <small>{head.label}</small>
+            <small>{locale === 'he' ? head.label : t(locale, 'matchPercent')}</small>
           </div>
         )}
         <div className="verdict__copy">
           <p className="vt">{title}</p>
           {usedFallback && (
-            <p className="quiet small">
-              לא הצלחנו לטעון את כלי היישור המדויק, ולכן התוצאה פחות אמינה. כדאי לרענן את הדף ולנסות שוב.
-            </p>
+            <p className="quiet small">{copy.fallback}</p>
           )}
           <p className="quiet">{body}</p>
         </div>
@@ -341,17 +347,11 @@ export default function Result({ comparison: L, assessment, onReportReady }) {
 
       <div className="pair">
         <figure>
-          <figcaption style={{ marginBottom: 6, fontWeight: 700, color: 'var(--ink)' }}>
-            המקור
-          </figcaption>
+          <figcaption style={{ marginBottom: 6, fontWeight: 700, color: 'var(--ink)' }}>{copy.original}</figcaption>
           <canvas ref={refA} />
         </figure>
         <figure>
-          <figcaption style={{ marginBottom: 6, fontWeight: 700, color: 'var(--ink)' }}>
-            {assessment.isSource
-              ? 'התמונה שהופצה, אחרי יישור (אזורים שנערכו מסומנים)'
-              : 'התמונה שהופצה, אחרי ניסיון יישור'}
-          </figcaption>
+          <figcaption style={{ marginBottom: 6, fontWeight: 700, color: 'var(--ink)' }}>{assessment.isSource ? copy.sharedEdited : copy.shared}</figcaption>
           <canvas ref={refB} />
         </figure>
       </div>
@@ -364,8 +364,7 @@ export default function Result({ comparison: L, assessment, onReportReady }) {
               checked={cover}
               onChange={(e) => setCover(e.target.checked)}
             />
-            לכסות את האזורים שנערכו
-          </label>
+            {copy.cover}</label>
         </div>
       )}
 
@@ -374,18 +373,14 @@ export default function Result({ comparison: L, assessment, onReportReady }) {
           {proof && (
             <img
               src={proof}
-              alt="תמונת הוכחה"
+              alt={locale === 'en' ? 'Comparison proof image' : locale === 'ar' ? 'صورة توثيق المقارنة' : 'תמונת הוכחה'}
               className="report-summary-thumb"
             />
           )}
           <div className="report-summary-body">
-            <div className="report-summary-title">דוח בדיקה מס&apos; {reportMeta.id}</div>
-            <div className="quiet small">
-              מועד הפקה: {reportMeta.dateStr}, {reportMeta.timeStr} · עיבוד מקומי בדפדפן
-            </div>
-            <p className="report-disclaimer">
-              הבהרה: דוח זה הופק באופן אוטומטי ואינו מהווה חוות דעת משפטית, מקצועית או עדות פורנזית מוסמכת, ואינו מחליף חוות דעת של בית משפט.
-            </p>
+            <div className="report-summary-title">{copy.reportTitle} · {reportMeta.id}</div>
+            <div className="quiet small">{copy.dateTime} {reportMeta.dateStr}, {reportMeta.timeStr}</div>
+            <p className="report-disclaimer">{copy.disclaimer}</p>
             <div className="no-print" style={{ marginTop: 12 }}>
               <button
                 type="button"
@@ -393,7 +388,7 @@ export default function Result({ comparison: L, assessment, onReportReady }) {
                 disabled={isDownloadingPdf || isPreparingPdf || !reportFile}
                 onClick={handleDownloadPdf}
               >
-                {isPreparingPdf || !reportFile ? 'מכין PDF…' : isDownloadingPdf ? 'מוריד PDF…' : 'הורדת דוח מפורט (PDF)'}
+                {isPreparingPdf || !reportFile ? copy.preparing : isDownloadingPdf ? copy.downloading : copy.download}
               </button>
             </div>
           </div>
@@ -403,7 +398,8 @@ export default function Result({ comparison: L, assessment, onReportReady }) {
       {/* תבנית PDF ייעודית — פריסה יציבה לייצוא */}
       <div
         ref={reportRef}
-        dir="rtl"
+        dir={locale === 'en' ? 'ltr' : 'rtl'}
+        lang={locale}
         aria-hidden="true"
         style={{
           position: 'fixed',
@@ -438,12 +434,8 @@ export default function Result({ comparison: L, assessment, onReportReady }) {
             }}
           >
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: '24px', fontWeight: 800, color: '#2b2333' }}>
-                דוח השוואה מפורט — HerProof
-              </div>
-              <div style={{ fontSize: '13px', color: '#695e73', marginTop: '4px' }}>
-                מזהה דוח: <strong>{reportMeta.id}</strong>
-              </div>
+              <div style={{ fontSize: '24px', fontWeight: 800, color: '#2b2333' }}>{copy.reportTitle}</div>
+              <div style={{ fontSize: '13px', color: '#695e73', marginTop: '4px' }}>{copy.reportId} <strong>{reportMeta.id}</strong></div>
             </div>
          <img
               data-pdf-logo="true"
@@ -466,23 +458,13 @@ export default function Result({ comparison: L, assessment, onReportReady }) {
 
           {/* פרטי בדיקה */}
           <div style={{ fontSize: '14px', lineHeight: 1.75, marginBottom: '20px' }}>
-            <div><strong>תאריך ושעה:</strong> {reportMeta.dateStr}, {reportMeta.timeStr}</div>
-            <div><strong>אופן עיבוד:</strong> 100% עיבוד מקומי בדפדפן — שום קובץ לא נשמר בשרת.</div>
-            {assessment.isSource && (
-              <div><strong>אחוז התאמה לתמונה המקורית:</strong> {head.value}%</div>
-            )}
-            <div><strong>ממצא עיקרי:</strong> {title}</div>
-            <div>
-              <strong>פירוט אזור העריכה שסומן:</strong>{' '}
-              {assessment.isSource
-                ? cover
-                  ? 'אזורים שזוהו כערוכים מוצגים/מכוסים בתצוגת ההוכחה לפי בחירת המשתמש.'
-                  : 'אזורים שזוהו כערוכים מסומנים להשוואה חזותית.'
-                : 'לא זוהתה התאמת מקור מובהקת להדגשת עריכה.'}
-            </div>
+            <div><strong>{copy.dateTime}</strong> {reportMeta.dateStr}, {reportMeta.timeStr}</div>
+            <div><strong>{copy.processing}</strong></div>
+            {assessment.isSource && <div><strong>{copy.samePercent}</strong> {head.value}%</div>}
+            <div><strong>{copy.finding}</strong> {title}</div>
+            <div><strong>{copy.editDetails}</strong>{' '}{assessment.isSource ? (cover ? copy.covered : copy.visible) : copy.noMatch}</div>
           </div>
 
-          {/* שתי תמונות זו לצד זו (flex יציב יותר ב-html2canvas) */}
           <div
             style={{
               display: 'flex',
@@ -502,7 +484,7 @@ export default function Result({ comparison: L, assessment, onReportReady }) {
               }}
             >
               <div style={{ fontWeight: 700, fontSize: '15px', marginBottom: '10px' }}>
-                התמונה שהופצה
+                {copy.sharedLabel}
               </div>
               {pdfImages.b && (
                 <img
@@ -519,7 +501,7 @@ export default function Result({ comparison: L, assessment, onReportReady }) {
                 />
               )}
               <div style={{ fontSize: '12px', color: '#695e73', marginTop: '8px' }}>
-                {assessment.isSource ? 'אחרי יישור וסימון עריכה' : 'אחרי ניסיון יישור'}
+                {assessment.isSource ? copy.sharedAfter : copy.sharedAttempt}
               </div>
             </div>
 
@@ -534,12 +516,12 @@ export default function Result({ comparison: L, assessment, onReportReady }) {
               }}
             >
               <div style={{ fontWeight: 700, fontSize: '15px', marginBottom: '10px' }}>
-                התמונה המקורית
+                {copy.originalLabel}
               </div>
               {pdfImages.a && (
                 <img
                   src={pdfImages.a}
-                  alt="התמונה המקורית"
+                  alt={copy.originalLabel}
                   style={{
                     width: '100%',
                     height: '220px',
@@ -551,7 +533,7 @@ export default function Result({ comparison: L, assessment, onReportReady }) {
                 />
               )}
               <div style={{ fontSize: '12px', color: '#695e73', marginTop: '8px' }}>
-                נבחרה להשוואה
+                {copy.selectedForComparison}
               </div>
             </div>
           </div>
@@ -568,7 +550,7 @@ export default function Result({ comparison: L, assessment, onReportReady }) {
               color: '#2b2333',
             }}
           >
-            <strong>הבהרה:</strong> דוח זה נוצר ככלי תיעוד והשוואה ראשוני עבור המשתמשת ועבור גורמי תמיכה/סיוע, ואינו מהווה חוות דעת משפטית, פורנזית או רשמית.
+            {copy.clarification}
           </div>
         </div>
       </div>

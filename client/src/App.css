@@ -338,6 +338,7 @@ h2 {
 /* Dropzone */
 .drop {
   position: relative;
+  position: relative;
   border: 1.5px dashed var(--line);
   border-radius: 22px;
   min-height: 220px;
@@ -350,6 +351,15 @@ h2 {
   overflow: hidden;
   margin-top: 14px;
   transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.drop-file-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
 }
 
 .drop.over,
@@ -551,8 +561,8 @@ h2 {
   border: 1px solid var(--line);
   border-radius: 18px;
   padding: 20px;
-  direction: rtl;
-  text-align: right;
+  direction: inherit;
+  text-align: start;
 }
 
 .verdict--no-source {
@@ -795,7 +805,7 @@ input[type='checkbox'] {
   border: 1.5px solid var(--line);
   border-radius: 18px;
   padding: 18px 16px;
-  text-align: right;
+  text-align: start;
   box-shadow: var(--shadow);
 }
 
@@ -944,7 +954,7 @@ a:focus-visible {
 
 /* Local File Access Modal */
 .access-modal-box {
-  text-align: right;
+  text-align: start;
 }
 
 .access-top-row {
@@ -1032,7 +1042,7 @@ a:focus-visible {
 }
 
 .topbar__inner {
-  direction: rtl;
+  direction: inherit;
   width: min(100%, 1280px);
   min-height: 70px;
   margin: 0 auto;
@@ -1053,7 +1063,7 @@ a:focus-visible {
 }
 
 .topbar__main-controls {
-  direction: rtl;
+  direction: inherit;
   gap: clamp(12px, 2vw, 24px);
   min-width: 0;
   flex: 0 1 auto;
@@ -1092,11 +1102,11 @@ a:focus-visible {
 }
 
 .topbar__actions {
-  direction: rtl;
+  direction: inherit;
 }
 
 .topbar__utility {
-  direction: ltr;
+  direction: inherit;
 }
 
 .topbar__actions {
@@ -1174,7 +1184,7 @@ a:focus-visible {
 
 .language-picker {
   position: relative;
-  direction: rtl;
+  direction: inherit;
 }
 
 .language-picker__chevron {
@@ -1185,7 +1195,7 @@ a:focus-visible {
 .language-picker__menu {
   position: absolute;
   top: calc(100% + 8px);
-  left: 0;
+  inset-inline-start: 0;
   z-index: 50;
   min-width: 170px;
   display: grid;
@@ -1207,7 +1217,7 @@ a:focus-visible {
   background: transparent;
   color: var(--ink);
   font: inherit;
-  text-align: right;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -1278,6 +1288,12 @@ a:focus-visible {
   right: max(20px, env(safe-area-inset-right, 0px));
 }
 
+html[dir='ltr'] .chat-widget,
+html[dir='ltr'] .accessibility-widget {
+  right: auto;
+  left: max(20px, env(safe-area-inset-left, 0px));
+}
+
 .chat-widget {
   bottom: calc(max(18px, env(safe-area-inset-bottom, 0px)) + 68px);
   z-index: 62;
@@ -1311,6 +1327,11 @@ a:focus-visible {
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow);
+}
+
+html[dir='ltr'] .chat-panel {
+  right: auto;
+  left: 0;
 }
 
 .chat-panel__header,
@@ -1497,6 +1518,11 @@ a:focus-visible {
   overflow-y: auto;
 }
 
+html[dir='ltr'] .accessibility-panel {
+  right: auto;
+  left: 0;
+}
+
 .accessibility-panel__heading,
 .accessibility-panel__zoom,
 .accessibility-panel__zoom-controls {
@@ -1653,6 +1679,7 @@ a:focus-visible {
   z-index: 1000;
   top: 0;
   left: 0;
+  right: auto;
   width: min(320px, calc(100vw - 24px));
   min-height: 112px;
   max-height: 180px;
@@ -1701,12 +1728,13 @@ html[data-a11y-headings='true'] :is(.t, .step-zero-box-title) {
   margin-inline: auto;
 }
 
-html[data-a11y-links='true'] .app-shell a:not(.topbar__brand) {
+html[data-a11y-links='true'] .app-shell :is(a:not(.topbar__brand), .next-steps-link) {
   color: var(--a11y-link) !important;
   font-weight: 700 !important;
   text-decoration: underline !important;
   text-decoration-thickness: 0.1em !important;
   text-underline-offset: 0.16em !important;
+  border-bottom: 0 !important;
 }
 
 html[data-a11y-links='true'] .app-shell a.button {
@@ -1919,6 +1947,12 @@ html[data-a11y-links='true'] .app-shell a.button {
     right: max(14px, env(safe-area-inset-right, 0px));
   }
 
+  html[dir='ltr'] .chat-widget,
+  html[dir='ltr'] .accessibility-widget {
+    right: auto;
+    left: max(14px, env(safe-area-inset-left, 0px));
+  }
+
   .accessibility-panel__top-controls {
     grid-template-columns: 1fr;
   }
@@ -1939,7 +1973,7 @@ html[data-a11y-links='true'] .app-shell a.button {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  text-align: right;
+  text-align: start;
   padding: 18px 20px;
   border-radius: 18px;
   border: 1.5px solid var(--line);
@@ -2048,12 +2082,17 @@ html[data-a11y-links='true'] .app-shell a.button {
   gap: 12px;
 }
 
+.source-action-item {
+  position: relative;
+  min-width: 0;
+}
+
 .source-action-btn {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  text-align: right;
+  text-align: start;
   padding: 14px 16px;
   border-radius: 16px;
   border: 1.5px solid var(--line);
@@ -2062,12 +2101,26 @@ html[data-a11y-links='true'] .app-shell a.button {
   font: inherit;
   cursor: pointer;
   transition: border-color 0.2s ease, background-color 0.2s ease;
+  width: 100%;
+  height: 100%;
 }
 
 .source-action-btn:hover,
 .source-action-btn.is-active {
   border-color: var(--acc);
   background: var(--panel-soft);
+}
+
+.source-action-item--zip .source-action-btn {
+  position: relative;
+  padding-inline-end: 76px;
+}
+
+.source-action-item--zip .source-action-icon {
+  position: absolute;
+  inset-inline-end: 10px;
+  top: 50%;
+  transform: translateY(-50%);
 }
 
 .source-action-title {
@@ -2080,6 +2133,80 @@ html[data-a11y-links='true'] .app-shell a.button {
   font-size: 12.5px;
   color: var(--quiet);
   margin-top: 2px;
+}
+
+.source-action-info {
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 42px;
+  inset-inline-start: auto;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--quiet);
+  background: transparent;
+  cursor: help;
+  transform: translateY(-50%);
+}
+
+.source-action-info svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.source-action-info:hover,
+.source-action-info:focus-visible {
+  color: var(--acc);
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+
+.source-action-tooltip {
+  position: absolute;
+  top: calc(100% + 8px);
+  inset-inline-end: 0;
+  z-index: 20;
+  display: none;
+  width: min(360px, calc(100vw - 32px));
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 12px 30px rgba(36, 24, 51, 0.18);
+  text-align: start;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.source-action-item--zip.is-help-open .source-action-tooltip,
+.source-action-info:focus-visible + .source-action-tooltip {
+  display: block;
+}
+
+.source-action-tooltip p {
+  margin: 6px 0 12px;
+}
+
+.source-action-tooltip ul {
+  margin: 6px 0 10px;
+  padding-inline-start: 20px;
+}
+
+.source-action-tooltip li + li {
+  margin-top: 4px;
+}
+
+.source-action-tooltip em {
+  display: block;
+  color: var(--quiet);
+  font-size: 12px;
 }
 
 .source-selected-strip {
@@ -2129,7 +2256,7 @@ html[data-a11y-links='true'] .app-shell a.button {
 .cand__match-badge {
   position: absolute;
   top: 8px;
-  right: 8px;
+  inset-inline-end: 8px;
   background: rgba(255, 255, 255, 0.94);
   color: var(--ink);
   border: 1px solid var(--line);
@@ -2173,6 +2300,7 @@ html[data-a11y-links='true'] .app-shell a.button {
   .cands--five {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
 }
 
 /* Step 3 — Report Summary Card & Print PDF */
@@ -2265,7 +2393,7 @@ html[data-a11y-links='true'] .app-shell a.button {
   color: var(--ink);
   font: inherit;
   font-weight: 750;
-  text-align: right;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -2334,15 +2462,15 @@ html[data-a11y-links='true'] .app-shell a.button {
 }
 
 .next-steps-link {
-  display: inline;
+  display: inline-block;
   padding: 0;
   border: 0;
+  border-bottom: 1px solid currentColor;
   background: none;
   color: var(--acc);
   font: inherit;
   font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -2401,7 +2529,7 @@ html[data-a11y-links='true'] .app-shell a.button {
 
 .platform-row__content h4 {
   margin: 0 0 5px;
-  text-align: left;
+  text-align: start;
   unicode-bidi: isolate;
 }
 
@@ -2486,6 +2614,7 @@ html[data-a11y-links='true'] .app-shell a.button {
     flex-direction: column;
     text-align: center;
   }
+
 }
 
 @media print {

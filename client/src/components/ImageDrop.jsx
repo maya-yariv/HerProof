@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import LocalAccessModal from './LocalAccessModal.jsx';
+import { t } from '../lib/i18n.js';
 import JSZip from 'jszip';
 
 export default function ImageDrop({
+  locale = 'he',
   title,
   subtitle,
   multiple = false,
@@ -14,7 +16,7 @@ export default function ImageDrop({
   theme = 'female',
   sessionApproved = false,
   onApproveSession,
-  modeLabel = directory ? 'תיקיית תמונות' : 'קובץ תמונה'
+  modeLabel = directory ? t(locale, 'imageFolder') : t(locale, 'singleImage')
 }) {
   const isMale = theme === 'male';
 const fileInputRef = useRef(null);
@@ -96,46 +98,40 @@ const processSelectedFiles = async (list) => {
   if (!allFiles.length) return;
 
   if (!multiple) {
-      if (allFiles.length > 1) {
-        onLimitError?.('אפשר להעלות תמונה אחת בלבד לתמונה המקורית.');
-        return;
-      }
-      const single = allFiles[0];
-      if (isZipFile(single) || !isSupportedImageFile(single)) {
-        onLimitError?.('ניתן להעלות תמונה אחת בלבד (JPG, JPEG, PNG, WEBP).');
-        return;
-      }
-      onLimitError?.('');
-      onFiles([single]);
+    if (allFiles.length > 1) {
+      onLimitError?.(t(locale, 'tooManyOriginal'));
       return;
     }
+    const single = allFiles[0];
+    if (isZipFile(single) || !isSupportedImageFile(single)) {
+      onLimitError?.(t(locale, 'singleImageLimit'));
+      return;
+    }
+    onLimitError?.('');
+    onFiles([single]);
+    return;
+  }
 
   const zipFiles = allFiles.filter(isZipFile);
-  const directImages = allFiles.filter((f) => !isZipFile(f) && isSupportedImageFile(f));
-
+  const directImages = allFiles.filter((file) => !isZipFile(file) && isSupportedImageFile(file));
   let zipImages = [];
   if (zipFiles.length > 0) {
     try {
-      for (const zf of zipFiles) {
-        const fromZip = await extractImagesFromZip(zf);
-        zipImages = zipImages.concat(fromZip);
-      }
+      for (const zipFile of zipFiles) zipImages = zipImages.concat(await extractImagesFromZip(zipFile));
     } catch {
-      onLimitError?.('לא הצלחנו לפתוח את קובץ ה-ZIP. ודאי שהקובץ תקין ולא פגום.');
+      onLimitError?.(t(locale, 'zipOpenFailed'));
       return;
     }
   }
 
   const images = [...directImages, ...zipImages];
   if (!images.length) {
-    onLimitError?.('קובץ אינו נתמך. ניתן להעלות קבצי תמונה או קובץ ZIP עם תמונות (JPG, JPEG, PNG, WEBP).');
+    onLimitError?.(t(locale, 'unsupportedUpload'));
     return;
   }
-
   onLimitError?.('');
   onFiles(images);
 };
-
   const triggerFileDialog = (forceDirectory = false) => {
     const openDir = Boolean(forceDirectory);
     const targetInput = openDir ? dirInputRef.current : fileInputRef.current;
@@ -246,7 +242,7 @@ const processSelectedFiles = async (list) => {
        {preview ? (
           <>
             <div className="blur-wrap" style={{ margin: 0, height: 180, cursor: 'default' }}>
-              <img src={preview} alt="תצוגה מקדימה של התמונה המקורית" />
+              <img src={preview} alt={t(locale, 'originalPreviewAlt')} />
             </div>
 
             <div
@@ -275,7 +271,7 @@ const processSelectedFiles = async (list) => {
                   }
                 }}
               >
-                החלפת תמונה
+              {t(locale, 'replaceImage')}
               </button>
             </div>
           </>
@@ -312,7 +308,7 @@ const processSelectedFiles = async (list) => {
                     }
                   }}
                 >
-                  בחירת תיקייה שלמה
+              {t(locale, 'chooseFolder')}
                 </button>
 
                 <button
@@ -330,7 +326,7 @@ const processSelectedFiles = async (list) => {
                     }
                   }}
                 >
-                  בחירת קובץ ZIP
+              {t(locale, 'chooseZip')}
                 </button>
               </div>
             )}
@@ -340,6 +336,7 @@ const processSelectedFiles = async (list) => {
 
       {showAccessModal && (
         <LocalAccessModal
+          locale={locale}
           isMale={isMale}
           modeLabel={modeLabel}
           onCancel={handleCancelAccess}

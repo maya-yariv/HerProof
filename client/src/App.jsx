@@ -13,12 +13,13 @@ import JSZip from 'jszip';
 import { decode, thumbnail } from './lib/image.js';
 import { loadModel, searchGallery } from './lib/findOriginal.js';
 import { compareOne, loadComparisonWorker } from './lib/compare.js';
+import { LANGUAGE_META, SUPPORTED_LANGUAGES, t } from './lib/i18n.js';
 
 const STEPS = [
-  { id: 1, label: 'התמונה שהופצה' },
-  { id: 2, label: 'מציאת המקור' },
-  { id: 3, label: 'בדיקה והוכחה' },
-  { id: 4, label: 'מה עושים עכשיו' },
+  { id: 1, key: 'step1' },
+  { id: 2, key: 'step2' },
+  { id: 3, key: 'step3' },
+  { id: 4, key: 'step4' },
 ];
 
 const FOOTER_INFO = {
@@ -35,6 +36,21 @@ const FOOTER_INFO = {
     text: 'אפשר לצאת בכל רגע בלחיצה על "מעבר מהיר לגוגל", וכן לנקות את כל התמונות והנתונים מהזיכרון המקומי בלחיצה אחת.',
   },
 };
+
+const FOOTER_INFO_TRANSLATIONS = {
+  en: {
+    about: { title: 'About HerProof', text: 'HerProof offers a calm, private way to compare images that may have been edited or shared without consent, and to understand possible next steps.' },
+    privacy: { title: 'Your privacy stays on your device', text: 'Image processing, comparison, and proof image creation happen locally in your browser. Images are not sent to or stored on an external server.' },
+    security: { title: 'Safety and clearing information', text: 'Use the quick exit button to leave at any time. The reset button clears the current comparison and local session data.' },
+  },
+  ar: {
+    about: { title: 'حول HerProof', text: 'يوفّر HerProof طريقة هادئة وخاصة لمقارنة الصور التي ربما عُدّلت أو نُشرت دون موافقة، ومعرفة الخطوات التالية الممكنة.' },
+    privacy: { title: 'خصوصيتك محفوظة على جهازك', text: 'تتم معالجة الصور ومقارنتها وإنشاء صورة التوثيق محليًا في متصفحك. لا تُرسل الصور إلى خادم خارجي ولا تُحفظ فيه.' },
+    security: { title: 'الأمان ومسح المعلومات', text: 'استخدمي زر الخروج السريع لمغادرة الموقع في أي وقت. يمسح زر إعادة البدء المقارنة الحالية وبيانات الجلسة المحلية.' },
+  },
+};
+
+const footerInfo = (locale, key) => FOOTER_INFO_TRANSLATIONS[locale]?.[key] || FOOTER_INFO[key];
 
 const SESSION_STEP_KEY = 'herproof_current_step';
 const STEP_NAME_PREFIX = 'HERPROOF_STEP:';
@@ -82,6 +98,14 @@ const clearSavedStepFromTab = () => {
 };
 
 export default function App() {
+  const [locale, setLocale] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem('herproof_language');
+      return SUPPORTED_LANGUAGES.includes(saved) ? saved : 'he';
+    } catch {
+      return 'he';
+    }
+  });
   const [theme, setTheme] = useState('female');
   const [step, setStep] = useState(() => getSavedStep());
   const [showWelcome, setShowWelcome] = useState(true);
@@ -108,6 +132,8 @@ export default function App() {
   const [step2Approved, setStep2Approved] = useState(false);
 
   const [sourceChoice, setSourceChoice] = useState(null);
+  const [isZipHelpOpen, setIsZipHelpOpen] = useState(false);
+  const [isZipHelpHovered, setIsZipHelpHovered] = useState(false);
 
   const [originalBlurred, setOriginalBlurred] = useState(true);
   const [activeSourceAction, setActiveSourceAction] = useState(null);
@@ -199,23 +225,19 @@ return files.filter(isDroppedImage);
 
 const dispatchDroppedFiles = async (action, files) => {
   if (files?.tooManySingle) {
-  setMessage('ניתן להעלות תמונה אחת בלבד לתמונה המקורית. אם יש כמה תמונות, העלי אותן ל„גלריה“ או ל„תיקייה“.');
+  setMessage(t(locale, 'tooManyOriginal'));
   return;
 }
 if (files?.folderZipNotAllowed) {
-  setMessage('ניתן להעלות קובצי תיקייה בלבד — לא ניתן להעלות קובץ ZIP לכאן. להעלאת ZIP השתמשי בכפתור „קובץ ZIP“.');
+  setMessage(t(locale, 'folderZip'));
   return;
 }
 if (files?.folderUnsupportedFile) {
-  setMessage('ניתן להעלות קובצי תיקייה עם תמונות בלבד (למשל PDF או מסמכים אינם נתמכים).');
+  setMessage(t(locale, 'folderUnsupported'));
   return;
 }
 if (!files?.length) {
-      setMessage(
-      action === 'zip'
-        ? 'לא נמצא קובץ ZIP תקין בגרירה.'
-        : 'לא נמצאו קבצי תמונה תקינים בגרירה.'
-    );
+      setMessage(action === 'zip' ? t(locale, 'noZipDropped') : t(locale, 'noImagesDropped'));
     return;
   }
   if (action === 'single') {
@@ -253,6 +275,17 @@ useEffect(() => {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    const { htmlLang, dir } = LANGUAGE_META[locale];
+    document.documentElement.lang = htmlLang;
+    document.documentElement.dir = dir;
+    try {
+      window.localStorage.setItem('herproof_language', locale);
+    } catch {
+      // Language selection still works for this page if storage is unavailable.
+    }
+  }, [locale]);
 
   useEffect(() => {
     Promise.all([loadModel(), loadComparisonWorker()])
@@ -358,7 +391,7 @@ setShowStep2AccessModal(false);
  const onGallery = async (files) => {
     if (!files?.length) return;
     if (!fake?.file) {
-      setMessage('יש להעלות קודם את התמונה שהופצה בשלב 1.');
+      setMessage(t(locale, 'needShared'));
       return;
     }
     const seen = new Set();
@@ -385,7 +418,7 @@ setProgress({ done: 0, total: 1 });
       setSearch(topFive);
       setOriginal(topFive.best || null);
     } catch (e) {
-      setMessage(`החיפוש נכשל: ${e.message}`);
+      setMessage(t(locale, 'searchFailed').replace('{error}', e.message));
     } finally {
       setProgress(null);
     }
@@ -410,7 +443,7 @@ setProgress({ done: 0, total: 1 });
     if (!zipFile) return;
 
     if (!fake?.file) {
-      setMessage('יש להעלות קודם את התמונה שהופצה בשלב 1.');
+      setMessage(t(locale, 'needShared'));
       return;
     }
 
@@ -443,21 +476,21 @@ setProgress({ done: 0, total: 1 });
 
       if (!extracted.length) {
         setProgress(null);
-        setMessage('לא נמצאו תמונות תקינות בתוך קובץ ה-ZIP.');
+        setMessage(t(locale, 'zipNoImages'));
         return;
       }
 
       await onGallery(extracted);
     } catch {
       setProgress(null);
-      setMessage('לא הצלחנו לפתוח את קובץ ה-ZIP. ודאי שהקובץ תקין ולא פגום.');
+      setMessage(t(locale, 'zipOpenFailed'));
     }
   };
 
  const onOriginal = async ([file]) => {
     if (!file) return;
     if (!fake?.file) {
-      setMessage('יש להעלות קודם את התמונה שהופצה בשלב 1.');
+      setMessage(t(locale, 'needShared'));
       return;
     }
     const im = await decode(file);
@@ -472,7 +505,7 @@ setProgress({ done: 0, total: 1 });
       );
       setOriginal({ image: im, file, preview: thumbnail(im, 420), name: file.name, ...result });
     } catch (e) {
-      setMessage(`Image comparison failed: ${e.message}`);
+      setMessage(t(locale, 'compareFailed').replace('{error}', e.message));
     } finally {
       setProgress(null);
     }
@@ -502,7 +535,7 @@ setProgress({ done: 0, total: 1 });
       });
       setOriginal(updated);
     } catch (e) {
-      setMessage(`Image comparison failed: ${e.message}`);
+      setMessage(t(locale, 'compareFailed').replace('{error}', e.message));
     } finally {
       setProgress(null);
     }
@@ -510,19 +543,19 @@ setProgress({ done: 0, total: 1 });
 
   return (
     <div className="app-shell" id="top">
-      <TopBar onReset={resetAll} onQuickExit={handleQuickExit} />
-      <ChatFab gender={theme === 'male' ? 'male' : 'female'} />
-      <AccessibilityWidget />
+      <TopBar locale={locale} onLanguageChange={setLocale} onReset={resetAll} onQuickExit={handleQuickExit} />
+          <ChatFab locale={locale} gender={theme === 'male' ? 'male' : 'female'} />
+      <AccessibilityWidget locale={locale} />
       <main className="main-container">
         {step > 0 && (
-          <nav className="stepper" aria-label="שלבי הבדיקה">
+          <nav className="stepper" aria-label={locale === 'en' ? 'Process steps' : locale === 'ar' ? 'مراحل الاستخدام' : 'שלבי הבדיקה'}>
             {STEPS.map((s) => {
               const isActive = step === s.id;
               const isDone = step > s.id;
               return (
                 <div key={s.id} className={`step-pill ${isActive ? 'active' : ''} ${isDone ? 'done' : ''}`}>
                   <span className="step-dot">{isDone ? '✓' : s.id}</span>
-                  <span>{s.label}</span>
+                  <span>{t(locale, s.key)}</span>
                 </div>
               );
             })}
@@ -531,6 +564,7 @@ setProgress({ done: 0, total: 1 });
 
         {step === 0 && (
           <StepZeroGender
+            locale={locale}
             theme={theme}
             onSelectTheme={setTheme}
             onContinue={() => goToStep(1)}
@@ -539,6 +573,7 @@ setProgress({ done: 0, total: 1 });
 
         {step === 1 && (
           <StepOneFakeUpload
+            locale={locale}
             theme={theme}
             fake={fake}
             isBlurred={isBlurred}
@@ -556,12 +591,10 @@ setProgress({ done: 0, total: 1 });
 
         {step === 2 && (
           <section className="card">
-            <h2>איפה נמצאת התמונה המקורית?</h2>
-            <p className="quiet">
-              בחרי באפשרות המתאימה לך כדי שנוכל לבצע את ההשוואה:
-            </p>
+            <h2>{locale === 'en' ? 'Do you have the original image?' : locale === 'ar' ? 'هل الصورة الأصلية متوفرة لديك؟' : 'איפה נמצאת התמונה המקורית?'}</h2>
+            <p className="quiet">{locale === 'en' ? 'Choose the option that works for you so we can compare the images.' : locale === 'ar' ? 'يمكن اختيار الخيار المناسب حتى نتمكن من مقارنة الصورتين.' : 'בחרי באפשרות המתאימה לך כדי שנוכל לבצע את ההשוואה:'}</p>
 
-            <div className="source-choice-grid" role="radiogroup" aria-label="בחירת מצב תמונה מקורית">
+            <div className="source-choice-grid" role="radiogroup" aria-label={locale === 'en' ? 'Original image options' : locale === 'ar' ? 'خيارات الصورة الأصلية' : 'בחירת מצב תמונה מקורית'}>
               <button
                 type="button"
                 role="radio"
@@ -577,8 +610,8 @@ setProgress({ done: 0, total: 1 });
                   {sourceChoice === 'has' ? '✓' : ''}
                 </span>
                 <span className="source-choice-content">
-                  <div className="source-choice-title">יש לי את התמונה המקורית</div>
-                  <div className="source-choice-sub">להעלאת תמונת מקור או חיפוש בקבצים</div>
+                  <div className="source-choice-title">{locale === 'en' ? 'I have the original image' : locale === 'ar' ? 'لديّ الصورة الأصلية' : 'יש לי את התמונה המקורית'}</div>
+                  <div className="source-choice-sub">{locale === 'en' ? 'Upload it or search your files' : locale === 'ar' ? 'رفعها أو البحث عنها في الملفات' : 'להעלאת תמונת מקור או חיפוש בקבצים'}</div>
                 </span>
                 <span className="source-choice-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
@@ -608,8 +641,8 @@ setProgress({ done: 0, total: 1 });
                   {sourceChoice === 'missing' ? '✓' : ''}
                 </span>
                 <span className="source-choice-content">
-                  <div className="source-choice-title">אין לי את התמונה המקורית</div>
-                  <div className="source-choice-sub">מעבר ישיר לשלב 4: מה עושים עכשיו</div>
+                  <div className="source-choice-title">{locale === 'en' ? 'I don’t have the original image' : locale === 'ar' ? 'ليس لديّ الصورة الأصلية' : 'אין לי את התמונה המקורית'}</div>
+                  <div className="source-choice-sub">{locale === 'en' ? 'Skip to step 4: What can I do now?' : locale === 'ar' ? 'الانتقال مباشرةً إلى الخطوة 4: ماذا يمكن فعله الآن؟' : 'מעבר ישיר לשלב 4: מה עושים עכשיו'}</div>
                 </span>
                 <span className="source-choice-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
@@ -623,20 +656,27 @@ setProgress({ done: 0, total: 1 });
 
             {sourceChoice === 'has' && (
               <>
-                <h3 className="source-sub-heading">איך תרצי להעלות או לחפש את התמונה?</h3>
+                <h3 className="source-sub-heading">{t(locale, 'uploadSearch')}</h3>
 
- <div className="source-actions-grid" role="group" aria-label="בחירת אופן העלאה או חיפוש">
+ <div className="source-actions-grid" role="group" aria-label={t(locale, 'uploadSearch')}>
   {[
-    { id: 'single', title: 'תמונה מקורית', sub: 'תמונה בודדת' },
-    { id: 'gallery', title: 'גלריה', sub: 'תמונות מרובות' },
-    { id: 'folder', title: 'תיקייה', sub: 'תיקיית תמונות' },
-    { id: 'zip', title: 'קובץ ZIP', sub: 'קובץ דחוס עם תמונות' },
+    { id: 'single', title: t(locale, 'originalImage'), sub: t(locale, 'singleImage') },
+    { id: 'gallery', title: t(locale, 'gallery'), sub: t(locale, 'multipleImages') },
+    { id: 'folder', title: t(locale, 'folder'), sub: t(locale, 'imageFolder') },
+    { id: 'zip', title: t(locale, 'zip'), sub: t(locale, 'zipImages') },
   ].map((item) => (
-    <button
+    <div
       key={item.id}
+      className={`source-action-item ${item.id === 'zip' ? 'source-action-item--zip' : ''} ${item.id === 'zip' && (isZipHelpOpen || isZipHelpHovered) ? 'is-help-open' : ''}`}
+      onMouseLeave={() => item.id === 'zip' && setIsZipHelpHovered(false)}
+    >
+    <button
       type="button"
       className={`source-action-btn ${activeSourceAction === item.id ? 'is-active' : ''} ${dragTarget === item.id ? 'over' : ''}`}
-      onClick={() => openSourcePicker(item.id)}
+      onClick={() => {
+        if (item.id === 'zip') setIsZipHelpOpen(false);
+        openSourcePicker(item.id);
+      }}
       onDragOver={(e) => {
         e.preventDefault();
         if (dragTarget !== item.id) setDragTarget(item.id);
@@ -652,25 +692,21 @@ setProgress({ done: 0, total: 1 });
      
         const dropped = await collectDroppedFiles(e.dataTransfer, item.id);
 if (dropped?.tooManySingle) {
-  setMessage('ניתן להעלות תמונה אחת בלבד לתמונה המקורית. אם יש כמה תמונות, העלי אותן לגלריה או לתיקייה.');
+  setMessage(t(locale, 'tooManyOriginal'));
   return;
 }
 if (dropped?.folderZipNotAllowed) {
-  setMessage('ניתן להעלות קובצי תיקייה בלבד — לא ניתן להעלות קובץ ZIP לכאן. להעלאת ZIP השתמשי בכפתור קובץ ZIP.');
+  setMessage(t(locale, 'folderZip'));
   return;
 }
 if (dropped?.folderUnsupportedFile) {
-  setMessage('ניתן להעלות קובצי תיקייה עם תמונות בלבד');
+  setMessage(t(locale, 'folderUnsupported'));
   return;
 
 }
 const files = dropped;
 if (!files.length) {
-  setMessage(
-    item.id === 'zip'
-      ? 'לא נמצא קובץ ZIP תקין בגרירה.'
-      : 'קובץ אינו נתמך. ניתן להעלות קבצי תמונה בלבד (כגון JPG, JPEG, PNG, WEBP).'
-  );
+  setMessage(item.id === 'zip' ? t(locale, 'noZipDropped') : t(locale, 'unsupported'));
   return;
 }
         if (hasStep2Access) {
@@ -714,6 +750,39 @@ if (!files.length) {
         )}
       </span>
     </button>
+    {item.id === 'zip' && (
+      <>
+        <button
+          type="button"
+          className="source-action-info"
+                  aria-label={locale === 'en' ? 'How to download your Instagram photos' : locale === 'ar' ? 'كيفية تنزيل صورك من Instagram' : 'מידע על הורדת תמונות מאינסטגרם'}
+          aria-describedby="zip-export-help"
+          aria-expanded={isZipHelpOpen}
+          aria-controls="zip-export-help"
+          onMouseEnter={() => setIsZipHelpHovered(true)}
+          onClick={() => setIsZipHelpOpen((open) => !open)}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 11v5M12 8h.01" strokeLinecap="round" />
+          </svg>
+        </button>
+        <div id="zip-export-help" className="source-action-tooltip" role="tooltip" dir={LANGUAGE_META[locale].dir}>
+          <strong>{locale === 'en' ? 'How to download your Instagram photos' : locale === 'ar' ? 'كيفية تنزيل صورك من Instagram' : 'איך מורידים תמונות מאינסטגרם؟'}</strong>
+          <p>{locale === 'en' ? 'You can request a ZIP file from Instagram with the photos and videos you’ve shared on your account, then use it to look for the original.' : locale === 'ar' ? 'يمكن طلب ملف ZIP من Instagram يضم الصور ومقاطع الفيديو المنشورة في الحساب، ثم استخدامه للبحث عن الصورة الأصلية.' : 'כדי לחפש תמונת מקור, אפשר לבקש מאינסטגרם קובץ ZIP עם התמונות והסרטונים שפרסמת בחשבון שלך.'}</p>
+          <strong>{locale === 'en' ? 'Request your download' : locale === 'ar' ? 'لطلب التنزيل' : 'איך מורידים תמונות מאינסטגרם?'}</strong>
+          <ul>
+            <li>{locale === 'en' ? 'Open your Instagram profile and tap ☰.' : locale === 'ar' ? 'فتح الملف الشخصي في Instagram والضغط على ☰.' : 'פתחי את הפרופיל שלך באינסטגרם ולחצי על ☰.'}</li>
+            <li>{locale === 'en' ? 'Open Settings and look for “Download your information” or “Export your information”.' : locale === 'ar' ? 'فتح الإعدادات والبحث عن «تنزيل معلوماتك» أو «تصدير معلوماتك».' : <>פתחי את ההגדרות וחפשי <b>„ייצוא המידע שלך”</b> או <b>„הורדת המידע שלך”</b>.</>}</li>
+            <li>{locale === 'en' ? 'Choose your Instagram account and select the option to export to your device.' : locale === 'ar' ? 'اختيار حساب Instagram وخيار التصدير إلى الجهاز.' : 'בחרי את חשבון האינסטגרם שלך ואת האפשרות לייצא למכשיר.'}</li>
+            <li>{locale === 'en' ? 'Select photos and videos, then choose a date range, such as “All time”.' : locale === 'ar' ? 'تحديد الصور ومقاطع الفيديو واختيار النطاق الزمني، مثل «كل الوقت».' : <>סמני <b>תמונות וסרטונים</b> ובחרי טווח תאריכים, למשל <b>„כל הזמן”</b>.</>}</li>
+            <li>{locale === 'en' ? 'Start the export. When the file is ready, download it and return here to select the ZIP file.' : locale === 'ar' ? 'بدء التصدير. عند جهوز الملف، نزّله ثم العودة إلى هنا لاختيار ملف ZIP.' : 'התחילי את הייצוא. כשהקובץ מוכן, הורידי אותו וחזרי לכאן כדי לבחור את קובץ ה־ZIP.'}</li>
+          </ul>
+          <em>{locale === 'en' ? 'Menu names and locations may vary slightly by account and app version.' : locale === 'ar' ? 'قد تختلف أسماء الخيارات ومواقعها قليلًا حسب الحساب وإصدار التطبيق.' : 'שמות האפשרויות והמיקום שלהן עשויים להשתנות מעט בין חשבונות וגרסאות.'}</em>
+        </div>
+      </>
+    )}
+    </div>
   ))}
 </div>
 
@@ -769,11 +838,11 @@ if (!files.length) {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                       <img
                         src={original.preview}
-                        alt="תמונה מקורית שנבחרה"
+                        alt={locale === 'en' ? 'Selected original image' : locale === 'ar' ? 'الصورة الأصلية المختارة' : 'תמונה מקורית שנבחרה'}
                         style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 10 }}
                       />
                       <div>
-                        <div style={{ fontWeight: 700 }}>תמונה מקורית נבחרה</div>
+                        <div style={{ fontWeight: 700 }}>{locale === 'en' ? 'Original image selected' : locale === 'ar' ? 'تم اختيار الصورة الأصلية' : 'תמונה מקורית נבחרה'}</div>
                         <div className="quiet small">{original.name}</div>
                       </div>
                     </div>
@@ -782,17 +851,17 @@ if (!files.length) {
                       className="btn-secondary"
                       onClick={() => openSourcePicker('single')}
                     >
-                      החלפת תמונה
+                      {locale === 'en' ? 'Replace image' : locale === 'ar' ? 'استبدال الصورة' : 'החלפת תמונה'}
                     </button>
                   </div>
                 )}
               </>
             )}
 
-            {modelStatus.startsWith('לא נטען') && <p className="error">{modelStatus}</p>}
+            {modelStatus.startsWith('לא נטען') && <p className="error">{t(locale, 'modelFailed').replace('{error}', modelStatus.slice('לא נטען '.length))}</p>}
 
             {progress && (
-              <div className="bar" aria-label="התקדמות חיפוש בגלריה">
+              <div className="bar" aria-label={t(locale, 'gallerySearchProgress')}>
                 <i
                   style={{
                     width: `${(() => {
@@ -811,13 +880,13 @@ if (!files.length) {
             )}
 
             {search && search.scanned > 0 && (
-              <Candidates result={search} selected={original} onSelect={onSelectCandidate} />
+              <Candidates locale={locale} result={search} selected={original} onSelect={onSelectCandidate} />
             )}
             {message && <p className="error">{message}</p>}
 
             <div className="btn-row">
               <button type="button" className="btn-secondary" onClick={() => goToStep(1)}>
-                → חזרה לתמונה שהופצה
+                {locale === 'en' ? '←' : '→'} {t(locale, 'backShared')}
               </button>
               <button
                 type="button"
@@ -825,7 +894,7 @@ if (!files.length) {
                 disabled={!original}
                 onClick={() => goToStep(3)}
               >
-                להתחלת הבדיקה וההשוואה ←
+                {locale === 'en' ? 'Review and compare' : locale === 'ar' ? 'بدء الفحص والمقارنة' : 'להתחלת הבדיקה וההשוואה'} {locale === 'en' ? '→' : '←'}
               </button>
             </div>
           </section>
@@ -835,6 +904,7 @@ if (!files.length) {
     {fake && original?.comparison ? (
       <>
         <Result
+          locale={locale}
           comparison={original.comparison}
           assessment={original.assessment}
           onReportReady={setStep3ReportFile}
@@ -842,7 +912,7 @@ if (!files.length) {
 
         <div className="btn-row">
           <button type="button" className="btn-secondary" onClick={() => goToStep(2)}>
-            → חזרה לבחירת תמונת מקור
+            {locale === 'en' ? '←' : '→'} {t(locale, 'backOriginal')}
           </button>
           <button
             type="button"
@@ -850,17 +920,17 @@ if (!files.length) {
             disabled={Boolean(original.assessment?.isSource) && !step3ReportFile}
             onClick={() => goToStep(4)}
           >
-            {original.assessment?.isSource && !step3ReportFile ? 'מכינה את הדוח…' : 'מה אפשר לעשות עכשיו ←'}
+            {original.assessment?.isSource && !step3ReportFile ? t(locale, 'preparingReport') : `${t(locale, 'nextSteps')} ${locale === 'en' ? '→' : '←'}`}
           </button>
         </div>
       </>
     ) : (
       <>
-        <p className="vt">אין נתוני השוואה להצגה</p>
-        <p className="quiet">חזרי לשלב 2 ובחרי תמונה מקורית או סריקה להשוואה.</p>
+        <p className="vt">{t(locale, 'noComparison')}</p>
+        <p className="quiet">{t(locale, 'retryComparison')}</p>
         <div className="btn-row">
           <button type="button" className="btn-secondary" onClick={() => goToStep(2)}>
-            → חזרה לבחירת תמונת מקור
+            {locale === 'en' ? '←' : '→'} {t(locale, 'backOriginal')}
           </button>
         </div>
       </>
@@ -870,53 +940,50 @@ if (!files.length) {
 
         {step === 4 && (
           <section className="card">
-            <NextSteps reportFile={step3ReportFile} />
+            <NextSteps locale={locale} gender={theme} reportFile={step3ReportFile} />
 
             <div className="btn-row">
               <button type="button" className="btn-secondary" onClick={() => goToStep(step4BackTarget)}>
-                {step4BackTarget === 2 ? '→ חזרה לבחירת תמונת מקור' : '→ חזרה לתוצאות ולהוכחה'}
+                {locale === 'en' ? '←' : '→'} {t(locale, step4BackTarget === 2 ? 'backOriginal' : 'backResults')}
               </button>
               <button type="button" className="btn-primary" onClick={resetAll}>
-                ניקוי מלא ובדיקת תמונה חדשה
+                {t(locale, 'newImage')}
               </button>
             </div>
           </section>
         )}
       </main>
 
-<footer className="footer" dir="rtl" aria-label="פוטר האתר">
-  <nav className="footer-links" aria-label="קישורי מידע">
-    <button type="button" onClick={() => setFooterModal(FOOTER_INFO.about)}>אודות</button>
-    <span className="footer-dot" aria-hidden="true">•</span>
-    <button type="button" onClick={() => setFooterModal(FOOTER_INFO.privacy)}>פרטיות</button>
-    <span className="footer-dot" aria-hidden="true">•</span>
-    <button type="button" onClick={() => setFooterModal(FOOTER_INFO.security)}>אבטחה</button>
+<footer className="footer" dir={LANGUAGE_META[locale].dir} aria-label={t(locale, 'footerLabel')}>
+  <nav className="footer-links" aria-label={t(locale, 'footerLinks')}>
+    <button type="button" onClick={() => setFooterModal(footerInfo(locale, 'about'))}>{t(locale, 'footerAbout')}</button>
+    <span className="footer-dot" aria-hidden="true">·</span>
+    <button type="button" onClick={() => setFooterModal(footerInfo(locale, 'privacy'))}>{t(locale, 'footerPrivacy')}</button>
+    <span className="footer-dot" aria-hidden="true">·</span>
+    <button type="button" onClick={() => setFooterModal(footerInfo(locale, 'security'))}>{t(locale, 'footerSecurity')}</button>
   </nav>
-   <p className="footer-copyright">
-    <span dir="ltr">© HerProof 2026</span>
+  <p className="footer-copyright">
+    <span dir="ltr">&#169; HerProof 2026</span>
     <span className="footer-pipe" aria-hidden="true">|</span>
-    <span>כל הזכויות שמורות</span>
+    <span>{t(locale, 'rights')}</span>
   </p>
-
-  <p className="footer-disclaimer">
-האתר מספק בדיקה והכוונה ראשונית בלבד. ואינו מהווה חוות דעת משפטית, פורנזית, רפואית או טיפולית מקצועית.  
-    </p>
-
+  <p className="footer-disclaimer">{t(locale, 'disclaimer')}</p>
 </footer>
 
-      {showWelcome && <WelcomeModal onClose={() => setShowWelcome(false)} />}
+      {showWelcome && <WelcomeModal locale={locale} onClose={() => setShowWelcome(false)} />}
 
       {showStep2AccessModal && (
         <LocalAccessModal
+          locale={locale}
           isMale={theme === 'male'}
           modeLabel={
             pendingSourceAction === 'folder'
-              ? 'תיקיית תמונות'
+              ? t(locale, 'imageFolder')
               : pendingSourceAction === 'zip'
-              ? 'קובץ ZIP'
+              ? t(locale, 'zip')
               : pendingSourceAction === 'gallery'
-              ? 'קבצי תמונה'
-              : 'קובץ תמונה'
+              ? t(locale, 'multipleImages')
+              : t(locale, 'singleImage')
           }
           onCancel={handleCancelStep2Access}
           onConfirm={handleConfirmStep2Access}
@@ -930,7 +997,7 @@ if (!files.length) {
             <p className="quiet" style={{ marginTop: 8 }}>{footerModal.text}</p>
             <div className="btn-row" style={{ justifyContent: 'flex-end' }}>
               <button type="button" className="btn-primary" onClick={() => setFooterModal(null)}>
-                סגירה
+                {t(locale, 'close')}
               </button>
             </div>
           </div>

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import LocalAccessModal from './LocalAccessModal.jsx';
 
 export default function StepOneFakeUpload({
+  locale = 'he',
   theme,
   fake,
   isBlurred,
@@ -15,6 +16,21 @@ export default function StepOneFakeUpload({
   onError,
 }) {
   const isMale = theme === 'male';
+  const en = locale === 'en';
+  const ar = locale === 'ar';
+  const copy = {
+    title: en ? 'Choose the shared image' : ar ? 'اختاري الصورة التي تم تداولها' : 'בחירת התמונה שהופצה',
+    intro: en ? 'You’re not alone. The image will be blurred as soon as you select it. You can choose when to view or hide it.' : ar ? 'لستِ وحدك. ستظهر الصورة ضبابية فور اختيارها، ويمكنكِ اختيار متى تريدين عرضها أو إخفاءها.' : isMale ? 'אתה לא לבד — התמונה תופיע מטושטשת מיד עם בחירתה, ותוכל לבחור מתי לראות או להסתיר אותה.' : 'את לא לבד — התמונה תופיע מטושטשת מיד עם בחירתה, ותוכלי לבחור מתי לראות או להסתיר אותה.',
+    replace: en ? 'Replace shared image' : ar ? 'استبدال الصورة' : 'החלפת התמונה שהופצה',
+    choose: en ? 'Choose an image from your device' : ar ? (isMale ? 'اختر صورة من جهازك' : 'اختاري صورة من جهازك') : 'בחירת תמונה מהמכשיר',
+    drop: en ? 'Drop an image here, or choose a file' : ar ? (isMale ? 'أفلت الصورة هنا أو اختر ملفًا' : 'أفلتي الصورة هنا أو اختاري ملفًا') : isMale ? 'גרור לכאן תמונה או לחץ לבחירה' : 'גררי לכאן תמונה או לחצי לבחירה',
+    hidden: en ? 'Image blurred · select to view' : ar ? (isMale ? 'الصورة ضبابية · اضغط لعرضها' : 'الصورة ضبابية · اضغطي لعرضها') : isMale ? 'התמונה מוסתרת לנוחיותך · לחץ כדי לראות' : 'התמונה מוסתרת לנוחיותך · לחצי כדי לראות',
+    hide: en ? 'Select to hide again' : ar ? (isMale ? 'اضغط لإخفائها مجددًا' : 'اضغطي لإخفائها مجددًا') : isMale ? 'לחץ להסתרה מחדש' : 'לחצי להסתרה מחדש',
+    selected: en ? 'Selected file:' : ar ? 'الملف المختار:' : 'קובץ נבחר:',
+    back: en ? 'Back' : ar ? 'رجوع' : 'חזרה אחורה',
+    next: en ? 'Continue to find the original' : ar ? 'متابعة للعثور على الصورة الأصلية' : 'המשך למציאת המקור',
+    unsupported: en ? 'Unsupported file. Choose an image such as JPG, JPEG, PNG or WEBP.' : ar ? 'نوع الملف غير مدعوم. اختاري صورة بصيغة JPG أو JPEG أو PNG أو WEBP.' : 'קובץ אינו נתמך. ניתן להעלות קובצי תמונה בלבד (כגון JPG, JPEG, PNG, WEBP).',
+  };
   const inputRef = useRef(null);
   const [showAccessModal, setShowAccessModal] = useState(false);
   const [oneTimeApproved, setOneTimeApproved] = useState(false);
@@ -41,7 +57,7 @@ const processFakeFiles = (files) => {
   if (!list.length) return;
   const firstFile = list[0];
   if (!isSupportedImageFile(firstFile)) {
-    reportFileError('קובץ אינו נתמך. ניתן להעלות קבצי תמונה בלבד (כגון JPG, JPEG, PNG, WEBP).');
+    reportFileError(copy.unsupported);
     return;
   }
   setLocalError('');
@@ -126,12 +142,8 @@ const processFakeFiles = (files) => {
 
   return (
     <section className="card step-one-card">
-      <h1>בחירת התמונה שהופצה</h1>
-      <p className="quiet step-one-subtitle">
-        {isMale
-          ? 'אתה לא לבד — כדי לשמור עליך, התמונה תופיע מטושטשת מיד עם העלאתה, ותוכל לראות או להסתיר אותה בלחיצה.'
-          : 'את לא לבד — כדי לשמור עלייך, התמונה תופיע מטושטשת מיד עם העלאתה, ותוכלי לראות או להסתיר אותה בלחיצה.'}
-      </p>
+      <h1>{copy.title}</h1>
+      <p className="quiet step-one-subtitle">{copy.intro}</p>
 
       <div
         className={`drop ${isOver ? 'over' : ''}`}
@@ -145,17 +157,15 @@ const processFakeFiles = (files) => {
         <input
           ref={inputRef}
           type="file"
+          className="drop-file-input"
+          aria-label={copy.choose}
           accept="image/*"
           onClick={handleZoneClick}
           onChange={handleInputChange}
         />
         <div>
-          <div className="t">{fake ? 'החלפת התמונה שהופצה' : 'בחירת תמונה מהמכשיר'}</div>
-          <div className="s">
-            {isMale
-              ? 'גרור לכאן צילום מסך או קובץ תמונה, או לחץ לבחירה'
-              : 'גררי לכאן צילום מסך או קובץ תמונה, או לחצי לבחירה'}
-          </div>
+          <div className="t">{fake ? copy.replace : copy.choose}</div>
+          <div className="s">{copy.drop}</div>
         </div>
       </div>
 
@@ -169,8 +179,8 @@ const processFakeFiles = (files) => {
             aria-pressed={!isBlurred}
             aria-label={
               isBlurred
-                ? 'התמונה מטושטשת. לחצי או הקישי כדי לראות אותה'
-                : 'התמונה גלויה. לחצי או הקישי להסתרה מחדש'
+                ? (en ? 'Image blurred. Select to view it' : ar ? 'الصورة ضبابية. اضغطي لعرضها' : 'התמונה מטושטשת. לחצי או הקישי כדי לראות אותה')
+                : (en ? 'Image visible. Select to hide it again' : ar ? 'الصورة ظاهرة. اضغطي لإخفائها مجددًا' : 'התמונה גלויה. לחצי או הקישי להסתרה מחדש')
             }
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
@@ -179,23 +189,17 @@ const processFakeFiles = (files) => {
               }
             }}
           >
-            <img src={fake.preview} alt="תצוגה מקדימה מוגנת של התמונה שהופצה" />
+            <img src={fake.preview} alt={en ? 'Shared image preview' : ar ? 'معاينة الصورة المتداولة' : 'תצוגה מקדימה מוגנת של התמונה שהופצה'} />
             <div className="blur-overlay">
               <span className="blur-chip">
-                {isBlurred
-                  ? isMale
-                    ? 'התמונה מוסתרת לנוחיותך · לחץ כדי לראות'
-                    : 'התמונה מוסתרת לנוחיותך · לחצי כדי לראות'
-                  : isMale
-                  ? 'לחץ להסתרה מחדש'
-                  : 'לחצי להסתרה מחדש'}
+                {isBlurred ? copy.hidden : copy.hide}
               </span>
             </div>
           </div>
 
           <div className="blur-meta-row">
             <span className="quiet small">
-              {fake.name ? `קובץ נבחר: ${fake.name}` : 'קובץ נבחר:'}
+              {fake.name ? `${copy.selected} ${fake.name}` : copy.selected}
             </span>
           </div>
         </div>
@@ -216,17 +220,18 @@ const processFakeFiles = (files) => {
             onBack?.();
           }}
         >
-          → חזרה אחורה
+          {locale === 'en' ? '←' : '→'} {copy.back}
         </button>
         <button type="button" className="btn-primary" disabled={!fake} onClick={onNext}>
-          המשך למציאת המקור ←
+          {copy.next} {locale === 'en' ? '→' : '←'}
         </button>
       </div>
 
       {showAccessModal && (
         <LocalAccessModal
+          locale={locale}
           isMale={isMale}
-          modeLabel="קובץ תמונה"
+          modeLabel={en ? 'image file' : ar ? 'ملف صورة' : 'קובץ תמונה'}
           onCancel={handleCancelAccess}
           onConfirm={handleConfirmAccess}
         />
