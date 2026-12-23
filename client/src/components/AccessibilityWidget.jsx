@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { LANGUAGE_META, t } from '../lib/i18n.js';
 
 const STORAGE_KEY = 'herproof_accessibility_preferences';
 const ZOOM_STEPS = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5];
@@ -149,7 +150,7 @@ function getTextAtPoint(x, y) {
   };
 }
 
-export default function AccessibilityWidget() {
+export default function AccessibilityWidget({ locale = 'he' }) {
   const [preferences, setPreferences] = useState(loadPreferences);
   const [isOpen, setIsOpen] = useState(false);
   const [magnifiedText, setMagnifiedText] = useState('');
@@ -396,21 +397,21 @@ export default function AccessibilityWidget() {
   const resetPreferences = () => setPreferences(DEFAULT_PREFERENCES);
 
   return (
-    <div className="accessibility-widget" dir="rtl">
+    <div className="accessibility-widget" dir={LANGUAGE_META[locale].dir}>
       {isOpen && (
         <section
           className="accessibility-panel"
           id="accessibility-panel"
           ref={panelRef}
           role="region"
-          aria-label="הגדרות נגישות"
+          aria-label={t(locale, 'a11yTitle')}
         >
           <div className="accessibility-panel__heading">
-            <h2>הגדרות נגישות</h2>
+            <h2>{t(locale, 'a11yTitle')}</h2>
             <button
               type="button"
               className="accessibility-panel__close"
-              aria-label="סגירת הגדרות נגישות"
+              aria-label={t(locale, 'accessibilityClose')}
               onClick={() => {
                 setIsOpen(false);
                 triggerRef.current?.focus();
@@ -422,10 +423,10 @@ export default function AccessibilityWidget() {
 
           <div className="accessibility-panel__top-controls">
             <button type="button" className="accessibility-panel__reset" onClick={resetPreferences}>
-              איפוס הגדרות
+              {t(locale, 'a11yReset')}
             </button>
-            <div className="accessibility-panel__appearance" role="group" aria-label="מצב תצוגה">
-              <span>מצב תצוגה</span>
+            <div className="accessibility-panel__appearance" role="group" aria-label={t(locale, 'a11yAppearance')}>
+              <span>{t(locale, 'a11yAppearance')}</span>
               <div className="accessibility-panel__appearance-options">
                 <button
                   type="button"
@@ -433,7 +434,7 @@ export default function AccessibilityWidget() {
                   onClick={() => updatePreference('appearance', 'light')}
                 >
                   <ThemeIcon appearance="dark" />
-                  בהיר
+                  {t(locale, 'a11yLight')}
                 </button>
                 <button
                   type="button"
@@ -441,20 +442,20 @@ export default function AccessibilityWidget() {
                   onClick={() => updatePreference('appearance', 'dark')}
                 >
                   <ThemeIcon appearance="light" />
-                  כהה
+                  {t(locale, 'a11yDark')}
                 </button>
               </div>
             </div>
           </div>
 
           <div className="accessibility-panel__zoom">
-            <span id="zoom-label">הגדלת תצוגה</span>
+            <span id="zoom-label">{t(locale, 'a11yZoom')}</span>
             <div className="accessibility-panel__zoom-controls" aria-labelledby="zoom-label">
               <button
                 type="button"
                 onClick={() => changeZoom(-1)}
                 disabled={preferences.zoom === ZOOM_STEPS[0]}
-                aria-label="הקטנת תצוגה"
+                aria-label={t(locale, 'a11yZoomOut')}
               >
                 −
               </button>
@@ -463,7 +464,7 @@ export default function AccessibilityWidget() {
                 type="button"
                 onClick={() => changeZoom(1)}
                 disabled={preferences.zoom === ZOOM_STEPS[ZOOM_STEPS.length - 1]}
-                aria-label="הגדלת תצוגה"
+                aria-label={t(locale, 'a11yZoom')}
               >
                 +
               </button>
@@ -476,7 +477,7 @@ export default function AccessibilityWidget() {
               checked={preferences.highlightHeadings}
               onChange={(event) => updatePreference('highlightHeadings', event.target.checked)}
             />
-            <span>הדגשת כותרות</span>
+            <span>{t(locale, 'a11yHeadings')}</span>
           </label>
 
           <label className="accessibility-panel__option">
@@ -485,7 +486,7 @@ export default function AccessibilityWidget() {
               checked={preferences.highlightLinks}
               onChange={(event) => updatePreference('highlightLinks', event.target.checked)}
             />
-            <span>הדגשת קישורים</span>
+            <span>{t(locale, 'a11yLinks')}</span>
           </label>
 
           <label className="accessibility-panel__option">
@@ -494,11 +495,11 @@ export default function AccessibilityWidget() {
               checked={preferences.textMagnifier}
               onChange={(event) => updatePreference('textMagnifier', event.target.checked)}
             />
-            <span>זכוכית מגדלת לטקסט</span>
+            <span>{t(locale, 'a11yMagnifier')}</span>
           </label>
           {preferences.textMagnifier && (
             <p className="accessibility-panel__hint">
-              במסך מגע: לחיצה ממושכת וגרירה מגדילות טקסט. נגיעה קצרה מפעילה כפתורים.
+              {t(locale, 'a11yHint')}
             </p>
           )}
         </section>
@@ -508,7 +509,7 @@ export default function AccessibilityWidget() {
         ref={triggerRef}
         type="button"
         className="floating-control accessibility-fab"
-        aria-label={isOpen ? 'סגירת הגדרות נגישות' : 'פתיחת הגדרות נגישות'}
+        aria-label={t(locale, isOpen ? 'accessibilityClose' : 'accessibilityOpen')}
         aria-expanded={isOpen}
         aria-controls="accessibility-panel"
         onClick={() => setIsOpen((open) => !open)}

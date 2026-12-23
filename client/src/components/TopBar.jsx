@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import logoUrl from '../assets/herproof-logo.png';
 import darkLogoUrl from '../assets/herproof-logo-dark.png';
 import HotlineFab from './HotlineFab.jsx';
+import { LANGUAGE_META, SUPPORTED_LANGUAGES, t } from '../lib/i18n.js';
 
 function GlobeIcon() {
   return (
@@ -31,7 +32,7 @@ function GoogleIcon() {
   );
 }
 
-export default function TopBar({ onReset, onQuickExit }) {
+export default function TopBar({ locale = 'he', onLanguageChange, onReset, onQuickExit }) {
   const [languageOpen, setLanguageOpen] = useState(false);
   const languageButtonRef = useRef(null);
 
@@ -48,13 +49,13 @@ export default function TopBar({ onReset, onQuickExit }) {
   }, [languageOpen]);
 
   return (
-    <header className="topbar" dir="rtl">
+    <header className="topbar" dir={LANGUAGE_META[locale].dir}>
       <div className="topbar__inner">
         <div className="topbar__main-controls">
-          <a className="topbar__brand" href="#top" aria-label="HerProof — לעמוד הראשי">
+          <a className="topbar__brand" href="#top" aria-label="HerProof">
             <img
               src={logoUrl}
-              alt="HerProof — האמת שלך. ההוכחה שלך."
+              alt="" aria-hidden="true"
               className="topbar__logo topbar__logo--light"
             />
             <img
@@ -65,31 +66,31 @@ export default function TopBar({ onReset, onQuickExit }) {
             />
           </a>
 
-          <nav className="topbar__actions" aria-label="פעולות מהירות">
+          <nav className="topbar__actions" aria-label={t(locale, 'quickActions')}>
             <button
               type="button"
               className="topbar__btn topbar__btn--reset"
               onClick={onReset}
-              aria-label="ניקוי והתחלה מחדש"
+              aria-label={t(locale, 'reset')}
             >
               <ResetIcon />
-              <span className="topbar__btn-label">ניקוי והתחלה מחדש</span>
+              <span className="topbar__btn-label">{t(locale, 'reset')}</span>
             </button>
 
             <button
               type="button"
               className="topbar__btn topbar__btn--exit"
               onClick={onQuickExit}
-              aria-label="מעבר מהיר ל-Google"
+              aria-label={t(locale, 'quickExit')}
             >
               <GoogleIcon />
-              <span className="topbar__btn-label">מעבר מהיר ל-Google</span>
+              <span className="topbar__btn-label">{t(locale, 'quickExit')}</span>
             </button>
           </nav>
         </div>
 
         <div className="topbar__utility">
-          <div className="language-picker">
+          <div className="language-picker" dir="ltr">
             <button
               ref={languageButtonRef}
               type="button"
@@ -101,19 +102,19 @@ export default function TopBar({ onReset, onQuickExit }) {
               }}
             >
               <GlobeIcon />
-              <span>עברית</span>
-              <span className="language-picker__chevron" aria-hidden="true">⌄</span>
+              <span>{LANGUAGE_META[locale].label}</span>
             </button>
             {languageOpen && (
-              <div className="language-picker__menu" id="language-options" role="group" aria-label="בחירת שפה">
-                <button type="button" aria-current="true" onClick={() => setLanguageOpen(false)}>עברית</button>
-                <button type="button" disabled>English <span>בקרוב</span></button>
-                <button type="button" disabled>العربية <span>בקרוב</span></button>
-                <p>התרגומים לשפות נוספות יתווספו בהמשך.</p>
+              <div className="language-picker__menu" id="language-options" role="group" aria-label={t(locale, 'language')}>
+                {SUPPORTED_LANGUAGES.map((code) => (
+                  <button key={code} type="button" aria-current={locale === code ? 'true' : undefined} onClick={() => { onLanguageChange?.(code); setLanguageOpen(false); }}>
+                    {LANGUAGE_META[code].label}
+                  </button>
+                ))}
               </div>
             )}
           </div>
-          <HotlineFab />
+          <HotlineFab locale={locale} />
         </div>
       </div>
     </header>
